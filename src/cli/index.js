@@ -1,13 +1,20 @@
 #!/usr/bin/env node
 import {
   applyFix,
+  bisectMark,
+  bisectReset,
+  bisectStart,
+  bisectStatus,
   formatBytes,
+  formatMarkdownReport,
   listSnapshots,
   resolveDshHome,
   rollbackSnapshot,
   runCheckup,
   selectDefaultProfile,
 } from '../core/index.js';
+
+const VALID_FAIL_ON = new Set(['critical', 'warning', 'info']);
 
 const ANSI = {
   reset: '\x1b[0m',
@@ -33,12 +40,25 @@ const SEV_STYLE = {
 };
 
 function parseArgs(argv) {
-  const opts = { json: false, help: false, dryRun: false, listSnapshots: false };
+  const opts = {
+    json: false,
+    markdown: false,
+    help: false,
+    dryRun: false,
+    listSnapshots: false,
+    disableCulprit: false,
+    exclude: [],
+    bisectAction: null,
+  };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === '--json') opts.json = true;
+    if (arg === 'bisect' && !opts.bisectAction) {
+      opts.bisectAction = argv[i + 1] && !argv[i + 1].startsWith('-') ? argv[++i] : 'status';
+    } else if (arg === '--json') opts.json = true;
+    else if (arg === '--markdown') opts.markdown = true;
     else if (arg === '--dry-run') opts.dryRun = true;
     else if (arg === '--list-snapshots') opts.listSnapshots = true;
+    else if (arg === '--disable-culprit') opts.disableCulprit = true;
     else if (arg === '-h' || arg === '--help') opts.help = true;
     else if ((arg === '-p' || arg === '--profile') && argv[i + 1]) opts.profile = argv[++i];
     else if (arg === '--dsh-home' && argv[i + 1]) opts.dshHome = argv[++i];
@@ -46,8 +66,30 @@ function parseArgs(argv) {
     else if (arg === '--fix' && argv[i + 1]) opts.fix = argv[++i];
     else if (arg === '--target' && argv[i + 1]) opts.target = argv[++i];
     else if (arg === '--rollback' && argv[i + 1]) opts.rollback = argv[++i];
+    else if (arg === '--fail-on') {
+      opts.failOn = argv[i + 1] || '';
+      if (argv[i + 1]) i++;
+    } else if (arg === '--exclude' && argv[i + 1]) {
+      const parts = argv[++i]
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      opts.exclude.push(...parts);
+    }
   }
   return opts;
+}
+
+function shouldFailGate(issues, failOn) {
+  if (!failOn) return false;
+  const counts = { critical: 0, warning: 0, info: 0 };
+  for (const item of issues) {
+    if (counts[item.severity] !== undefined) counts[item.severity]++;
+  }
+  if (failOn === 'critical') return counts.critical > 0;
+  if (failOn === 'warning') return counts.critical + counts.warning > 0;
+  if (failOn === 'info') return counts.critical + counts.warning + counts.info > 0;
+  return false;
 }
 
 function printHelp() {
@@ -55,12 +97,24 @@ function printHelp() {
 
 用法:
   dsh-checkup [选项]
+  dsh-checkup bisect <start|good|bad|status|reset> [选项]
 
 体检选项:
   -p, --profile <name>     指定体检的 profile（默认自动识别 desktop/web）
   --dsh-home <path>        指定 DSH 主目录（默认 ~/.dsh 或 $DSH_HOME）
   -c, --category <name>    仅显示指定维度 (security|conflict|budget|hygiene)
   --json                   以 JSON 格式输出结构化结果
+  --markdown               输出已脱敏的 Markdown 报告（可直接粘贴至 GitHub Issue）
+  --fail-on <level>        CI 质量门禁：达到指定级别 (critical|warning|info) 时返回退出码 2
+
+离线二分排错（专治白屏/运行时冲突，自动写前快照）:
+  bisect start             创建基线快照并开始折半停用第三方插件
+  bisect good              标记当前配置正常（问题消失），继续收敛
+  bisect bad               标记当前配置异常（问题仍在），继续收敛
+  bisect status            查看当前二分排错进度与历史记录
+  bisect reset             回滚基线快照并结束会话（配合 --disable-culprit 仅禁用元凶）
+  --exclude <a,b>          bisect start 时强制保留不参与禁用的插件（逗号分隔）
+  --disable-culprit        配合 bisect reset 恢复其余插件并安全禁用已锁定的元凶
 
 可逆修复与回滚选项（写前强制快照）:
   --fix <action>           执行白名单修复 (archive-backups | remove-idle-deps | disable-plugin | fix-broken-patch-line)
@@ -70,6 +124,44 @@ function printHelp() {
   --rollback <snapshotId>  一键回滚到指定快照
   -h, --help               显示帮助信息
 `);
+}
+
+function renderBisectState(state) {
+  if (state.status === 'found') {
+    console.log(
+      `\n${ANSI.green}${ANSI.bold}🎯 已精准锁定元凶插件：${state.culprit}${ANSI.reset}（共耗时 ${state.step} 步）`
+    );
+    console.log(
+      `  ${ANSI.cyan}恢复其余插件并仅禁用元凶:${ANSI.reset} dsh-checkup bisect reset --profile ${state.profile} --disable-culprit`
+    );
+    console.log(
+      `  ${ANSI.gray}仅恢复全部原始插件:${ANSI.reset}       dsh-checkup bisect reset --profile ${state.profile}\n`
+    );
+    return;
+  }
+
+  if (state.status === 'inconclusive') {
+    console.log(
+      `\n${ANSI.yellow}${ANSI.bold}⚠️ 已禁用全部候选第三方插件，问题依然复现${ANSI.reset}`
+    );
+    console.log(`  故障大概率来自 DSH 核心、被排除的官方包或配置文件本身。`);
+    console.log(
+      `  ${ANSI.cyan}一键恢复基线快照:${ANSI.reset} dsh-checkup bisect reset --profile ${state.profile}\n`
+    );
+    return;
+  }
+
+  console.log(
+    `\n${ANSI.bold}🔎 二分排错 [Step ${state.step}]${ANSI.reset} ${ANSI.gray}Profile: ${state.profile} · 剩余嫌疑 ${state.suspects.length} 个（预计最多还需 ${state.estimatedRemainingSteps} 步）${ANSI.reset}`
+  );
+  console.log(`  基线快照: ${ANSI.gray}${state.baselineSnapshotId}${ANSI.reset}`);
+  console.log(`  ${ANSI.yellow}本轮临时禁用 (${state.disabledHalf.length}):${ANSI.reset} ${state.disabledHalf.join(', ')}`);
+  console.log(
+    `  ${ANSI.green}本轮保持启用 (${state.enabledHalf.length}):${ANSI.reset} ${state.enabledHalf.join(', ') || '(仅基线与已排除项)'}`
+  );
+  console.log(
+    `\n  👉 请重启 DSH 验证：正常执行 ${ANSI.green}dsh-checkup bisect good --profile ${state.profile}${ANSI.reset}，仍异常执行 ${ANSI.red}dsh-checkup bisect bad --profile ${state.profile}${ANSI.reset}\n`
+  );
 }
 
 function scoreColor(score) {
@@ -170,7 +262,60 @@ function main() {
   }
 
   try {
+    if (opts.failOn !== undefined && !VALID_FAIL_ON.has(opts.failOn)) {
+      throw new Error(`无效的 --fail-on 级别 "${opts.failOn}"，可选值：critical | warning | info`);
+    }
+
     const dshHome = resolveDshHome(opts.dshHome);
+
+    if (opts.bisectAction) {
+      const action = opts.bisectAction;
+      if (action === 'start') {
+        const state = bisectStart({ dshHome, profile: opts.profile, exclude: opts.exclude });
+        if (opts.json) console.log(JSON.stringify(state, null, 2));
+        else renderBisectState(state);
+        return;
+      }
+      if (action === 'good' || action === 'bad') {
+        const state = bisectMark({ dshHome, profile: opts.profile, verdict: action });
+        if (opts.json) console.log(JSON.stringify(state, null, 2));
+        else renderBisectState(state);
+        return;
+      }
+      if (action === 'status') {
+        const res = bisectStatus({ dshHome, profile: opts.profile });
+        if (opts.json) {
+          console.log(JSON.stringify(res, null, 2));
+        } else if (!res.active) {
+          console.log(`\nProfile "${res.profile}" 当前没有进行中的 bisect 会话。\n`);
+        } else {
+          renderBisectState(res.state);
+        }
+        return;
+      }
+      if (action === 'reset') {
+        const res = bisectReset({
+          dshHome,
+          profile: opts.profile,
+          disableCulprit: opts.disableCulprit,
+        });
+        if (opts.json) {
+          console.log(JSON.stringify(res, null, 2));
+        } else {
+          console.log(
+            `\n${ANSI.green}✓ 已回滚基线快照 ${res.restoredSnapshotId} 并结束 bisect 会话${ANSI.reset}`
+          );
+          if (res.disabledCulprit) {
+            console.log(
+              `  ${ANSI.cyan}已安全禁用元凶插件:${ANSI.reset} ${res.disabledCulprit}（新快照 ${res.disableSnapshotId} 可随时撤销）`
+            );
+          }
+          console.log('');
+        }
+        return;
+      }
+      throw new Error(`不支持的 bisect 子命令 "${action}"，可选：start | good | bad | status | reset`);
+    }
 
     if (opts.listSnapshots) {
       const profileName = selectDefaultProfile(dshHome, opts.profile);
@@ -228,10 +373,19 @@ function main() {
     }
 
     const report = runCheckup({ dshHome, profile: opts.profile });
-    if (opts.json) {
+    if (opts.markdown) {
+      process.stdout.write(formatMarkdownReport(report, { redact: true, category: opts.category }));
+    } else if (opts.json) {
       console.log(JSON.stringify(report, null, 2));
     } else {
       renderReport(report, opts.category);
+    }
+
+    const gatedIssues = opts.category
+      ? report.issues.filter((i) => i.category === opts.category)
+      : report.issues;
+    if (shouldFailGate(gatedIssues, opts.failOn)) {
+      process.exitCode = 2;
     }
   } catch (err) {
     console.error(`${ANSI.red}执行失败:${ANSI.reset} ${err.message}`);
