@@ -123,3 +123,76 @@ test('runCheckup 应精准检测安全、冲突、体积与残骸四大类问题
     fs.rmSync(mockHome, { recursive: true, force: true });
   }
 });
+
+test('runCheckup 应动态同步 package.json 版本号 (0.4.0) 并检出 webServer.register 路由撞车', () => {
+  const pkg = JSON.parse(
+    fs.readFileSync(path.resolve(import.meta.dirname, '..', 'package.json'), 'utf8')
+  );
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-checkup-native-route-'));
+  try {
+    const profileDir = path.join(tmpRoot, 'profiles', 'desktop');
+    const nmDir = path.join(profileDir, 'node_modules');
+    fs.mkdirSync(path.join(nmDir, 'dsh-preview-a'), { recursive: true });
+    fs.mkdirSync(path.join(nmDir, 'dsh-preview-b'), { recursive: true });
+
+    fs.writeFileSync(
+      path.join(nmDir, 'dsh-preview-a', 'package.json'),
+      JSON.stringify({ name: 'dsh-preview-a', version: '1.0.0', main: 'index.js' })
+    );
+    fs.writeFileSync(
+      path.join(nmDir, 'dsh-preview-a', 'index.js'),
+      `
+      export function apply(ctx) {
+        ctx.webServer.register({
+          kind: 'prefix',
+          path: '/api/shared-preview/',
+          handler: (req, res) => {
+            if (req.socket.remoteAddress !== '127.0.0.1') return;
+            res.end('a');
+          },
+        });
+      }
+      `
+    );
+
+    fs.writeFileSync(
+      path.join(nmDir, 'dsh-preview-b', 'package.json'),
+      JSON.stringify({ name: 'dsh-preview-b', version: '1.0.0', main: 'index.js' })
+    );
+    fs.writeFileSync(
+      path.join(nmDir, 'dsh-preview-b', 'index.js'),
+      `
+      export function apply(ctx) {
+        ctx.webServer.register({ path: '/api/shared-preview', handler: (req, res) => res.end('b') });
+      }
+      `
+    );
+
+    fs.writeFileSync(
+      path.join(profileDir, 'package.json'),
+      JSON.stringify({
+        name: 'dsh-profile-desktop',
+        dependencies: {
+          'dsh-preview-a': '1.0.0',
+          'dsh-preview-b': '1.0.0',
+        },
+        dsh: {
+          profile: {
+            bundles: ['dsh-preview-a', 'dsh-preview-b'],
+          },
+        },
+      })
+    );
+
+    const report = runCheckup({ dshHome: tmpRoot, profile: 'desktop' });
+    assert.equal(pkg.version, '0.4.0');
+    assert.equal(report.version, '0.4.0');
+
+    const routeConflict = report.issues.find((i) => i.id === 'CONF-ROUTE-/api/shared-preview');
+    assert.ok(routeConflict, '应检出两个插件通过 webServer.register 注册的重叠路由（含尾部斜杠归一化）');
+    assert.equal(routeConflict.category, 'conflict');
+    assert.equal(routeConflict.severity, 'warning');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});

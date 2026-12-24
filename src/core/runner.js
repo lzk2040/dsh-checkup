@@ -13,6 +13,18 @@ import { computeScores } from './scorer.js';
 
 const SEVERITY_ORDER = { critical: 0, warning: 1, info: 2 };
 
+function readPackageVersion() {
+  try {
+    const pkgUrl = new URL('../../package.json', import.meta.url);
+    const parsed = JSON.parse(fs.readFileSync(pkgUrl, 'utf8'));
+    return typeof parsed?.version === 'string' && parsed.version ? parsed.version : '0.4.0';
+  } catch {
+    return '0.4.0';
+  }
+}
+
+const PKG_VERSION = readPackageVersion();
+
 /**
  * 执行一次完整的只读体检，返回结构化报告
  */
@@ -47,7 +59,7 @@ export function runCheckup(options = {}) {
   const scores = computeScores(issues);
 
   return {
-    version: '0.3.0',
+    version: PKG_VERSION,
     timestamp: new Date().toISOString(),
     durationMs: Date.now() - startedAt,
     dshHome,

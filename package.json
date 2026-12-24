@@ -1,6 +1,6 @@
 {
   "name": "@lzk2040/dsh-checkup",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "DeepSeek Harness (DSH) 一站式插件体检医生：安全审计、冲突检测、体积与 Token 税分析、环境残骸排查，支持设置页可视化面板与离线 CLI 急救。",
   "type": "module",
   "license": "MIT",

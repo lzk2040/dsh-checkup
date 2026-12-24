@@ -8,7 +8,17 @@ const TOOL_NAME_PATTERNS = [
 ];
 
 const ROUTE_PATH_REGEX =
-  /\b(?:router|app|server)\.(?:get|post|put|delete|patch|all)\s*\(\s*['"`](\/[a-zA-Z0-9_./:-]{2,80})['"`]/g;
+  /\b(?:router|app|server|fastify|koa|hono)\.(?:get|post|put|delete|patch|all|use)\s*\(\s*['"`](\/[a-zA-Z0-9_./:-]{2,80})['"`]/g;
+
+const NATIVE_WEB_SERVER_ROUTE_REGEX =
+  /\bwebServer\.register\s*\(\s*\{[\s\S]{0,200}?path\s*:\s*['"`](\/[a-zA-Z0-9_./:-]{2,80})['"`]/g;
+
+function normalizeRoutePath(routePath) {
+  if (!routePath) return '';
+  if (routePath === '/') return '/';
+  const trimmed = routePath.replace(/\/+$/, '');
+  return trimmed || '/';
+}
 
 /**
  * 维度二：冲突与劫持体检（权重 25%）
@@ -94,8 +104,18 @@ export function runConflictAudit(ctx) {
       ROUTE_PATH_REGEX.lastIndex = 0;
       let rm;
       while ((rm = ROUTE_PATH_REGEX.exec(content)) !== null) {
-        if (rm[1] !== '/' && rm[1] !== '/health') {
-          seenRoutes.add(rm[1]);
+        const normalized = normalizeRoutePath(rm[1]);
+        if (normalized && normalized !== '/' && normalized !== '/health') {
+          seenRoutes.add(normalized);
+        }
+      }
+
+      NATIVE_WEB_SERVER_ROUTE_REGEX.lastIndex = 0;
+      let nm;
+      while ((nm = NATIVE_WEB_SERVER_ROUTE_REGEX.exec(content)) !== null) {
+        const normalized = normalizeRoutePath(nm[1]);
+        if (normalized && normalized !== '/' && normalized !== '/health') {
+          seenRoutes.add(normalized);
         }
       }
     }
