@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to `@lzk2040/dsh-checkup` will be documented in this file.
+
+## [0.4.0] - 2026-12-24
+
+### Added
+- **Offline CLI Bisect (`src/core/bisect.js`)**: Snapshot-backed binary-search state machine (`bisect start|good|bad|status|reset [--exclude] [--disable-culprit]`) to isolate runtime-faulty third-party plugins and pairwise interaction conflicts in $O(\log N)$ steps.
+- **Redacted Markdown Report (`src/core/markdown-report.js`)**: Automatically masks `$DSH_HOME`, home directories, Windows/POSIX usernames, and common API tokens (`sk-`, `ghp_`, `github_pat_`, `xox*-`). Exposed via CLI `--markdown`, Host `GET /api/dsh-checkup/markdown`, and a one-click copy button in Settings UI (with `execCommand` fallback for restricted WebViews).
+- **CLI CI Quality Gate (`--fail-on`)**: Supports `--fail-on critical|warning|info` returning exit code `2` on threshold breach (scoped to `-c/--category` when provided).
+- **DSH-Native Route Conflict Detection**: `conflict.js` now detects multiline `webServer.register({ path })` collisions with trailing-slash normalization.
+- **Core-First Settings UI Refresh**: Streamlined top toolbar, hero auto-fixable count badge, read-only runtime tool count + static token estimate, collapsed-by-default Top Disk & Token summary bar, and an offline `bisect` rescue callout strip.
+- **Release Hygiene**: Added `.github/workflows/ci.yml` (Node 20/22 × Linux/Windows), `README.en.md`, and dynamic `package.json` version loading in `src/core/runner.js`.
+
+## [0.3.0] - 2026-12-24
+
+### Added
+- 4-dimension static plugin checkup (`security`, `conflict`, `budget`, `hygiene`) with 0–100 weighted health score.
+- Snapshot-backed reversible fixes (`archive-backups`, `remove-idle-deps`, `disable-plugin`, `fix-broken-patch-line`) and one-click rollback.
+- Loopback + `Origin` + `X-DSH-Checkup-Intent: write` secured Host API and zero-build Settings UI panel.
+- Offline CLI rescue mode and Dogfooding self-checkup unit test suite.
