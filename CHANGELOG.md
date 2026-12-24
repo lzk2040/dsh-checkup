@@ -12,6 +12,12 @@ All notable changes to `@lzk2040/dsh-checkup` will be documented in this file.
 - **Core-First Settings UI Refresh**: Streamlined top toolbar, hero auto-fixable count badge, read-only runtime tool count + static token estimate, collapsed-by-default Top Disk & Token summary bar, and an offline `bisect` rescue callout strip.
 - **Release Hygiene**: Added `.github/workflows/ci.yml` (Node 20/22 × Linux/Windows), `README.en.md`, and dynamic `package.json` version loading in `src/core/runner.js`.
 
+### Fixed
+- **Redaction Prefix Boundary**: Ensured `$DSH_HOME` and `~` path redaction stops at path/delimiter boundaries so sibling usernames (e.g., `AliceSmith` when home is `Alice`) are never partially leaked.
+- **Native Route Regex Scoping**: Constrained `webServer.register` route matching within `{ ... }` object boundaries to avoid matching unrelated `path` fields outside the call.
+- **Flexible Bisect CLI Argument Order**: `dsh-checkup bisect --profile <p> <action>` now resolves the subcommand cleanly regardless of whether flags appear before or after the action.
+- **UI Bundle Summary Clarity**: Displayed `thirdPartyPlugins` and total `enabledBundles` separately so official packages are not conflated with third-party counts.
+
 ## [0.3.0] - 2026-12-24
 
 ### Added
