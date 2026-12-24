@@ -57,6 +57,6 @@
   },
   "scripts": {
     "checkup": "node ./src/cli/index.js",
-    "test": "node --test ./test/*.test.js"
+    "test": "node --test"
   }
 }
