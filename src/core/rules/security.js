@@ -1,21 +1,31 @@
 import { getPluginSourceContents } from '../dsh-env.js';
 
 const ROUTE_REG_REGEX =
-  /\b(?:router|app|server|fastify|koa|hono)\.(?:get|post|put|delete|patch|all|use)\s*\(\s*['"`](\/[^'"`\s]*)/g;
+  /\b(?:(?:router|app|server|fastify|koa|hono)\.(?:get|post|put|delete|patch|all|use)\s*\(\s*['"`](\/[^'"`\s]*)|webServer\.register\s*\(\s*\{[^}]{0,120}path\s*:\s*['"`](\/[^'"`\s]*))/g;
 const AUTH_SIGNAL_REGEX =
   /\b(?:auth|authorize|authenticate|verifyToken|bearer|jwt|session|cookie|acl|guard|permission|requireAuth|checkAuth|middleware|csrf|origin|localhost|127\.0\.0\.1|loopback|secret|token)\b/i;
 
 const SENSITIVE_PATH_PATTERNS = [
-  { label: 'SSH 私钥目录 (~/.ssh)', regex: /['"`][^'"`]*[\\/]\.ssh(?:[\\/]|['"`])/i },
-  { label: 'AWS 凭证目录 (~/.aws)', regex: /['"`][^'"`]*[\\/]\.aws(?:[\\/]|['"`])/i },
-  { label: 'DSH 凭证文件 (.credentials.yaml)', regex: /\.credentials\.ya?ml/i },
-  { label: '浏览器 Cookie/密码库', regex: /(?:Login Data|Cookies|Local State)['"`]/i },
+  { label: 'SSH 私钥目录 (~/.ssh)', regex: /['"`][^'"`\n]*[\\/]\.ssh(?:[\\/]|['"`])/i },
+  { label: 'AWS 凭证目录 (~/.aws)', regex: /['"`][^'"`\n]*[\\/]\.aws(?:[\\/]|['"`])/i },
+  { label: 'DSH 凭证文件 (.credentials.yaml)', regex: /['"`][^'"`\n]*\.credentials\.ya?ml['"`]/i },
+  { label: '浏览器 Cookie/密码库', regex: /['"`][^'"`\n]*(?:Login Data|Cookies|Local State)['"`]/i },
 ];
 
 const DANGEROUS_EXEC_PATTERNS = [
-  { label: '动态 eval() 代码执行', regex: /\beval\s*\(/ },
-  { label: 'new Function() 动态构造执行', regex: /\bnew\s+Function\s*\(/ },
+  { label: '动态 eval() 代码执行', regex: /(?:^|[^\w$.'"`\\/])eval\s*\(/ },
+  { label: 'new Function() 动态构造执行', regex: /(?:^|[^\w$.'"`\\/])new\s+Function\s*\(/ },
 ];
+
+/**
+ * 去除注释与字符串字面量，仅保留可执行代码骨架（用于降低 eval / new Function 误报）
+ */
+function stripCommentsAndStrings(code) {
+  return code
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/(^|[^:\\])\/\/[^\n]*/g, '$1 ')
+    .replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`/g, '""');
+}
 
 const SECRET_PATTERNS = [
   { label: '疑似 OpenAI/DeepSeek API Key (sk-...)', regex: /\bsk-[A-Za-z0-9_-]{20,}\b/ },
@@ -76,7 +86,8 @@ export function runSecurityAudit(ctx) {
       let match;
       const fileRoutes = [];
       while ((match = ROUTE_REG_REGEX.exec(content)) !== null) {
-        fileRoutes.push(match[1]);
+        const routePath = match[1] || match[2];
+        if (routePath) fileRoutes.push(routePath);
       }
       if (fileRoutes.length > 0 && !AUTH_SIGNAL_REGEX.test(content)) {
         for (const r of fileRoutes.slice(0, 5)) {
@@ -91,11 +102,12 @@ export function runSecurityAudit(ctx) {
         }
       }
 
-      // 2.3 检测高危动态执行（排除明显打包工具生成的单个超长压缩行）
+      // 2.3 检测高危动态执行（去除注释与字符串后再匹配，排除压缩文件）
       const avgLineLen = content.length / Math.max(1, content.split('\n').length);
       if (avgLineLen < 500) {
+        const execSurface = stripCommentsAndStrings(content);
         for (const pat of DANGEROUS_EXEC_PATTERNS) {
-          if (pat.regex.test(content)) {
+          if (pat.regex.test(execSurface)) {
             dangerousHits.add(`${pat.label} @ ${file.relPath}`);
           }
         }

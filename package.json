@@ -1,7 +1,7 @@
 {
-  "name": "dsh-checkup",
-  "version": "0.1.0",
-  "description": "DeepSeek Harness (DSH) 一站式插件体检医生：安全审计、冲突检测、体积与 Token 税分析、环境残骸排查与离线急救。",
+  "name": "@lzk2040/dsh-checkup",
+  "version": "0.2.0",
+  "description": "DeepSeek Harness (DSH) 一站式插件体检医生：安全审计、冲突检测、体积与 Token 税分析、环境残骸排查，支持设置页可视化面板与离线 CLI 急救。",
   "type": "module",
   "license": "MIT",
   "author": "lzk2040",
@@ -19,16 +19,36 @@
     "audit",
     "diagnostics"
   ],
+  "main": "./src/host/index.js",
   "bin": {
     "dsh-checkup": "./src/cli/index.js"
   },
   "exports": {
-    ".": "./src/core/index.js",
+    ".": "./src/host/index.js",
+    "./core": "./src/core/index.js",
+    "./client": "./src/client/index.js",
     "./cli": "./src/cli/index.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    },
+    "engines": {
+      "dsh": ">=0.2.1-rc.2 <0.4.0-0"
+    }
   },
   "files": [
     "src",
+    "cordis.patch.yml",
     "README.md",
     "package.json"
   ],
