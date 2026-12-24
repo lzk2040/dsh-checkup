@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
 
     const CAT_META = [
       { key: 'security', label: '安全与权限', weight: '35%', desc: '裸奔路由、敏感路径、明文密钥' },
-      { key: 'conflict', label: '冲突与劫持', weight: '25%', desc: '同名工具、路由覆盖、重复 Patch' },
+      { key: 'conflict', label: '冲突与劫持', weight: '25%', desc: '同名工具、原生路由撞车、重复 Patch' },
       { key: 'budget', label: '体积与 Token 税', weight: '20%', desc: '磁盘膨胀、吃灰依赖、重型工具' },
       { key: 'hygiene', label: '兼容与环境残骸', weight: '20%', desc: '断链、易失路径、备份堆积' },
     ];
@@ -38,12 +38,44 @@ window.__ModuleLoader__.load({
       return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
     }
 
+    /**
+     * 安全复制到剪贴板（优先 Clipboard API，受限 WebView 自动降级为 textarea + execCommand）
+     */
+    async function copyText(text) {
+      try {
+        if (window?.navigator?.clipboard?.writeText) {
+          await window.navigator.clipboard.writeText(text);
+          return true;
+        }
+      } catch {
+        // 降级走 execCommand
+      }
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute?.('readonly', '');
+        if (ta.style) {
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          ta.style.pointerEvents = 'none';
+        }
+        document.body?.appendChild?.(ta);
+        ta.select?.();
+        const ok = Boolean(document.execCommand?.('copy'));
+        document.body?.removeChild?.(ta);
+        return ok;
+      } catch {
+        return false;
+      }
+    }
+
     function CheckupSettingsPage() {
       const [profiles, setProfiles] = useState([]);
       const [selectedProfile, setSelectedProfile] = useState('');
       const [report, setReport] = useState(null);
       const [snapshots, setSnapshots] = useState([]);
       const [showSnapshots, setShowSnapshots] = useState(false);
+      const [showTopBudget, setShowTopBudget] = useState(false);
       const [loading, setLoading] = useState(false);
       const [busyAction, setBusyAction] = useState('');
       const [error, setError] = useState('');
@@ -147,6 +179,38 @@ window.__ModuleLoader__.load({
         [busyAction, selectedProfile, report, runScan]
       );
 
+      const handleCopyMarkdown = useCallback(async () => {
+        if (busyAction) return;
+        setBusyAction('copy-md');
+        setError('');
+        setNotice('');
+        try {
+          const activeProf = selectedProfile || report?.profile || '';
+          const qs = activeProf ? `?profile=${encodeURIComponent(activeProf)}` : '';
+          const res = await fetch(`${API_BASE}/markdown${qs}`, { cache: 'no-store' });
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          const copied = await copyText(data.markdown);
+          if (!copied) throw new Error('当前环境禁止写入剪贴板，请使用 CLI：dsh-checkup --markdown');
+          setNotice('已复制脱敏 Markdown 诊断报告（已自动隐藏本机用户名、$DSH_HOME 与疑似密钥）');
+        } catch (err) {
+          setError(`复制脱敏报告失败：${err?.message || String(err)}`);
+        } finally {
+          setBusyAction('');
+        }
+      }, [busyAction, selectedProfile, report]);
+
+      const handleCopyBisectCmd = useCallback(async () => {
+        const prof = selectedProfile || report?.profile || 'desktop';
+        const cmd = `dsh-checkup bisect start --profile ${prof}`;
+        const copied = await copyText(cmd);
+        if (copied) {
+          setNotice(`已复制离线二分排错命令：${cmd}`);
+        } else {
+          setError(`请手动在终端执行：${cmd}`);
+        }
+      }, [selectedProfile, report]);
+
       const filteredIssues = useMemo(() => {
         const list = report?.issues || [];
         return list.filter((item) => {
@@ -155,6 +219,11 @@ window.__ModuleLoader__.load({
           return true;
         });
       }, [report, catFilter, sevFilter]);
+
+      const fixableCount = useMemo(
+        () => (report?.issues || []).filter((i) => Boolean(i.fixAction)).length,
+        [report]
+      );
 
       const exportJson = useCallback(() => {
         if (!report) return;
@@ -186,10 +255,14 @@ window.__ModuleLoader__.load({
         opacity: disabled ? 0.6 : 1,
       });
 
+      const activeProfileLabel = selectedProfile || report?.profile || 'desktop';
+      const topDisk = report?.summaries?.budget?.topDiskPlugins || [];
+      const topLeader = topDisk[0] || null;
+
       return h(
         'div',
         { style: { padding: '16px 20px', maxWidth: 920, fontFamily: 'system-ui, -apple-system, sans-serif' } },
-        // 顶部标题与操作栏
+        // 顶部精简操作栏（Profile + 3 个核心主动作）
         h(
           'div',
           { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 16 } },
@@ -200,7 +273,7 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { style: { fontSize: 12, opacity: 0.72, marginTop: 4 } },
-              '零 Agent 工具 Token 税 · 写前强制快照 · 四维深度诊断与一键可逆修复'
+              '零依赖 · 零 Agent Token 税 · 写前强制快照与一键回滚'
             )
           ),
           h(
@@ -234,13 +307,22 @@ window.__ModuleLoader__.load({
             ),
             h(
               'button',
-              { type: 'button', onClick: () => setShowSnapshots(!showSnapshots), style: btnStyle(false, false) },
-              `历史快照 (${snapshots.length})`
+              {
+                type: 'button',
+                disabled: !report || busyAction === 'copy-md',
+                onClick: handleCopyMarkdown,
+                style: {
+                  ...btnStyle(false, !report || busyAction === 'copy-md'),
+                  borderColor: '#2563eb',
+                  color: '#2563eb',
+                },
+              },
+              busyAction === 'copy-md' ? '生成中...' : '复制脱敏报告'
             ),
             h(
               'button',
-              { type: 'button', disabled: !report, onClick: exportJson, style: btnStyle(false, !report) },
-              '导出 JSON'
+              { type: 'button', onClick: () => setShowSnapshots(!showSnapshots), style: btnStyle(false, false) },
+              `快照回滚 (${snapshots.length})`
             )
           )
         ),
@@ -286,10 +368,10 @@ window.__ModuleLoader__.load({
               'div',
               { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 } },
               h('strong', { style: { fontSize: 14 } }, '写前快照与一键回滚'),
-              h('span', { style: { fontSize: 12, opacity: 0.7 } }, '每次修复前自动备份配置与归档文件')
+              h('span', { style: { fontSize: 12, opacity: 0.7 } }, '每次修复或 bisect 前自动备份配置与归档文件')
             ),
             snapshots.length === 0
-              ? h('div', { style: { fontSize: 12, opacity: 0.7 } }, '暂无快照记录（执行一键修复后会自动生成）。')
+              ? h('div', { style: { fontSize: 12, opacity: 0.7 } }, '暂无快照记录（执行一键修复或 bisect 后会自动生成）。')
               : h(
                   'div',
                   { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
@@ -378,17 +460,56 @@ window.__ModuleLoader__.load({
                   null,
                   h(
                     'div',
-                    { style: { fontSize: 15, fontWeight: 600, marginBottom: 4 } },
-                    `Profile "${report.profile}" 体检完成 · 耗时 ${report.durationMs}ms`
+                    { style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 5 } },
+                    h(
+                      'span',
+                      { style: { fontSize: 15, fontWeight: 600 } },
+                      `Profile "${report.profile}" 体检完成 · ${report.durationMs}ms`
+                    ),
+                    fixableCount > 0 &&
+                      h(
+                        'span',
+                        {
+                          style: {
+                            padding: '2px 8px',
+                            borderRadius: 999,
+                            fontSize: 11,
+                            fontWeight: 600,
+                            border: '1px solid rgba(22,163,74,0.5)',
+                            color: '#16a34a',
+                            background: 'rgba(22,163,74,0.08)',
+                          },
+                        },
+                        `${fixableCount} 项可一键安全修复（写前快照）`
+                      )
                   ),
                   h(
                     'div',
-                    { style: { fontSize: 12, opacity: 0.8, display: 'flex', gap: 12, flexWrap: 'wrap' } },
-                    h('span', null, `第三方插件: ${report.stats.thirdPartyPlugins}`),
-                    h('span', null, `已启用 Bundles: ${report.stats.enabledBundles}`),
-                    h('span', null, `总体积: ${formatBytes(report.summaries?.budget?.totalDiskBytes)}`),
+                    { style: { fontSize: 12, opacity: 0.82, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' } },
+                    h('span', null, `第三方插件: ${report.stats.thirdPartyPlugins}（启用 ${report.stats.enabledBundles}）`),
+                    h('span', null, `预估常驻 Token: ~${report.summaries?.budget?.totalEstimatedTokens || 0}`),
+                    typeof report.runtime?.registeredToolsCount === 'number' &&
+                      h('span', null, `运行时工具: ${report.runtime.registeredToolsCount}`),
                     report.runtime &&
-                      h('span', null, `Node ${report.runtime.nodeVersion} · RSS ${report.runtime.memoryMb?.rss} MB`)
+                      h('span', null, `Node ${report.runtime.nodeVersion} · RSS ${report.runtime.memoryMb?.rss} MB`),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        onClick: exportJson,
+                        style: {
+                          background: 'transparent',
+                          border: 'none',
+                          padding: 0,
+                          color: 'inherit',
+                          textDecoration: 'underline',
+                          cursor: 'pointer',
+                          fontSize: 12,
+                          opacity: 0.85,
+                        },
+                      },
+                      '导出 JSON'
+                    )
                   )
                 )
               ),
@@ -425,7 +546,7 @@ window.__ModuleLoader__.load({
                   display: 'grid',
                   gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
                   gap: 10,
-                  marginBottom: 16,
+                  marginBottom: 12,
                 },
               },
               CAT_META.map((cat) => {
@@ -473,6 +594,78 @@ window.__ModuleLoader__.load({
                 );
               })
             ),
+
+            // 紧凑默认折叠的「占用与 Token 税概览」条
+            topDisk.length > 0 &&
+              h(
+                'div',
+                { style: { ...cardStyle, padding: '10px 14px', marginBottom: 16 } },
+                h(
+                  'div',
+                  { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 12 } },
+                  h(
+                    'div',
+                    { style: { display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' } },
+                    h('strong', null, '📦 占用与 Token 税概览'),
+                    h(
+                      'span',
+                      { style: { opacity: 0.78 } },
+                      `第三方总计 ${formatBytes(report.summaries?.budget?.totalDiskBytes)} · 常驻 ~${report.summaries?.budget?.totalEstimatedTokens || 0} Tokens/轮` +
+                        (topLeader ? ` · Top 1: ${topLeader.name} (${formatBytes(topLeader.diskBytes)})` : '')
+                    )
+                  ),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      onClick: () => setShowTopBudget(!showTopBudget),
+                      style: { ...btnStyle(false, false), padding: '3px 9px', fontSize: 12 },
+                    },
+                    showTopBudget ? '收起 Top 5' : `展开 Top ${topDisk.length}`
+                  )
+                ),
+                showTopBudget &&
+                  h(
+                    'div',
+                    { style: { marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--border-color, rgba(128,128,128,0.2))', overflowX: 'auto' } },
+                    h(
+                      'table',
+                      { style: { width: '100%', borderCollapse: 'collapse', fontSize: 12 } },
+                      h(
+                        'thead',
+                        null,
+                        h(
+                          'tr',
+                          { style: { textAlign: 'left', opacity: 0.7 } },
+                          h('th', { style: { padding: '4px 8px 4px 0' } }, '插件包名'),
+                          h('th', { style: { padding: '4px 8px' } }, '状态'),
+                          h('th', { style: { padding: '4px 8px', textAlign: 'right' } }, '磁盘体积'),
+                          h('th', { style: { padding: '4px 8px', textAlign: 'right' } }, '静态工具'),
+                          h('th', { style: { padding: '4px 0 4px 8px', textAlign: 'right' } }, '预估 Token')
+                        )
+                      ),
+                      h(
+                        'tbody',
+                        null,
+                        topDisk.map((item) =>
+                          h(
+                            'tr',
+                            { key: item.name, style: { borderTop: '1px solid rgba(128,128,128,0.14)' } },
+                            h('td', { style: { padding: '5px 8px 5px 0', fontWeight: 500 } }, item.name),
+                            h(
+                              'td',
+                              { style: { padding: '5px 8px', color: item.enabled ? '#16a34a' : 'inherit', opacity: item.enabled ? 1 : 0.65 } },
+                              item.enabled ? '已启用' : '未启用'
+                            ),
+                            h('td', { style: { padding: '5px 8px', textAlign: 'right' } }, formatBytes(item.diskBytes)),
+                            h('td', { style: { padding: '5px 8px', textAlign: 'right' } }, String(item.toolCount ?? 0)),
+                            h('td', { style: { padding: '5px 0 5px 8px', textAlign: 'right' } }, `~${item.estimatedToolTokens ?? 0}`)
+                          )
+                        )
+                      )
+                    )
+                  )
+              ),
 
             // 诊断详情
             h(
@@ -553,7 +746,60 @@ window.__ModuleLoader__.load({
                       )
                     );
                   })
+                ),
+
+            // 底部克制一行：离线 CLI 二分急救入口
+            h(
+              'div',
+              {
+                style: {
+                  ...cardStyle,
+                  marginTop: 16,
+                  padding: '10px 14px',
+                  borderStyle: 'dashed',
+                  borderColor: 'rgba(37,99,235,0.45)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 8,
+                  fontSize: 12,
+                },
+              },
+              h(
+                'div',
+                { style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 } },
+                h('strong', { style: { color: '#2563eb' } }, '🚑 白屏/运行时故障急救：'),
+                h('span', { style: { opacity: 0.78 } }, '静态体检未发现异常？在终端用离线二分排错 3~4 步锁定元凶：'),
+                h(
+                  'code',
+                  {
+                    style: {
+                      padding: '2px 6px',
+                      borderRadius: 4,
+                      background: 'rgba(128,128,128,0.12)',
+                      fontFamily: 'monospace',
+                    },
+                  },
+                  `dsh-checkup bisect start --profile ${activeProfileLabel}`
                 )
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  onClick: handleCopyBisectCmd,
+                  style: {
+                    ...btnStyle(false, false),
+                    padding: '3px 9px',
+                    fontSize: 12,
+                    borderColor: '#2563eb',
+                    color: '#2563eb',
+                  },
+                },
+                '复制命令'
+              )
+            )
           )
       );
     }

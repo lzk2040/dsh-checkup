@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { apply, handleCheckupRequest, isAuthorizedRequest, name, ROUTE_PREFIX } from '../src/host/index.js';
+import { collectRuntimeProbe } from '../src/host/probe.js';
 import { runSecurityAudit } from '../src/core/rules/security.js';
 import { runHygieneAudit } from '../src/core/rules/hygiene.js';
 
@@ -128,6 +130,197 @@ test('Client 模块应符合 window.__ModuleLoader__.load 契约并注入 settin
   assert.equal(injectedSlot, 'settings.section');
   assert.equal(registeredMeta.meta.id, 'dsh-checkup');
   assert.equal(typeof registeredMeta.component, 'function');
+
+  // 验证 Client 源码包含 Core-First 升级关键元素与剪贴板降级回退
+  assert.ok(clientCode.includes('/markdown'), 'Client 应调用 /api/dsh-checkup/markdown 接口');
+  assert.ok(clientCode.includes('复制脱敏报告'), 'Client 应提供一键复制脱敏报告按钮');
+  assert.ok(clientCode.includes('execCommand'), 'Client 应包含剪贴板 API 不可用时的 execCommand 降级回退');
+  assert.ok(clientCode.includes('bisect start'), 'Client 应露出离线 CLI bisect 急救引导');
+  assert.ok(clientCode.includes('topDiskPlugins'), 'Client 应渲染折叠式体积与 Token Top 榜');
+});
+
+test('Client 复制脱敏报告在 Clipboard API 受限时应降级为 textarea + execCommand 无报错完成', async () => {
+  const clientCode = fs.readFileSync(path.join(ROOT_DIR, 'src/client/index.js'), 'utf8');
+  let loadedModule = null;
+  let execCopyCalledWith = null;
+  const fakeTextarea = {
+    value: '',
+    style: {},
+    setAttribute() {},
+    select() {},
+  };
+
+  const sandbox = {
+    window: {
+      __ModuleLoader__: {
+        load(def) { loadedModule = def; },
+      },
+      navigator: {
+        clipboard: {
+          writeText: async () => { throw new Error('Clipboard blocked'); },
+        },
+      },
+    },
+    fetch: async () => ({
+      ok: true,
+      json: async () => ({ ok: true, markdown: '## Redacted Report\n' }),
+    }),
+    Blob: class {},
+    URL: { createObjectURL: () => '', revokeObjectURL: () => {} },
+    document: {
+      createElement: () => fakeTextarea,
+      body: {
+        appendChild() {},
+        removeChild() {},
+      },
+      execCommand: (cmd) => {
+        if (cmd === 'copy') execCopyCalledWith = fakeTextarea.value;
+        return true;
+      },
+    },
+  };
+
+  vm.runInNewContext(clientCode, sandbox);
+
+  let noticeText = '';
+  const stateValues = [
+    ['desktop'], // profiles
+    'desktop', // selectedProfile
+    {
+      profile: 'desktop',
+      durationMs: 12,
+      stats: { thirdPartyPlugins: 1, enabledBundles: 1 },
+      scores: {
+        overall: 95,
+        grade: 'A',
+        counts: { critical: 0, warning: 0, info: 0 },
+        categoryScores: { security: 100, conflict: 100, budget: 90, hygiene: 90 },
+      },
+      summaries: { budget: { totalDiskBytes: 2048, totalEstimatedTokens: 220, topDiskPlugins: [] } },
+      issues: [],
+    }, // report
+    [], // snapshots
+    false, // showSnapshots
+    false, // showTopBudget
+    false, // loading
+    '', // busyAction
+    '', // error
+    '', // notice
+    'all', // catFilter
+    'all', // sevFilter
+  ];
+  let hookIdx = 0;
+
+  const fakeReact = {
+    createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+    Fragment: Symbol('Fragment'),
+    useState: () => {
+      const idx = hookIdx++;
+      return [
+        stateValues[idx],
+        (val) => {
+          if (idx === 9) noticeText = val;
+        },
+      ];
+    },
+    useEffect: () => {},
+    useCallback: (fn) => fn,
+    useMemo: (fn) => fn(),
+  };
+
+  const exported = loadedModule.factory(() => fakeReact);
+  let Component = null;
+  exported.apply({
+    slots: {
+      inject(_name, fn) { fn(); },
+      register(_meta, comp) { Component = comp; },
+    },
+  });
+
+  const tree = Component();
+  const findButton = (node, label) => {
+    if (!node || typeof node !== 'object') return null;
+    if (node.type === 'button' && node.children.includes(label)) return node;
+    for (const child of node.children || []) {
+      const flat = Array.isArray(child) ? child : [child];
+      for (const c of flat) {
+        const hit = findButton(c, label);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  };
+
+  const copyBtn = findButton(tree, '复制脱敏报告');
+  assert.ok(copyBtn && typeof copyBtn.props.onClick === 'function', '应渲染可点击的「复制脱敏报告」按钮');
+  await copyBtn.props.onClick();
+
+  assert.equal(execCopyCalledWith, '## Redacted Report\n', 'Clipboard API 失败时应降级为 execCommand 复制');
+  assert.ok(noticeText.includes('已复制脱敏 Markdown'), `应显示成功提示，实际: ${noticeText}`);
+});
+
+test('collectRuntimeProbe 应只读计算运行时工具预估常驻 Token，且 /api/dsh-checkup/markdown 应返回脱敏报告', async () => {
+  const probe = collectRuntimeProbe({
+    tools: {
+      list: () => [{ name: 'tool_a' }, { name: 'tool_b' }],
+    },
+  });
+  assert.equal(probe.registeredToolsCount, 2);
+  assert.equal(probe.estimatedRuntimeToolTokens, 440);
+
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-checkup-host-md-'));
+  const prevHome = process.env.DSH_HOME;
+  try {
+    const profileDir = path.join(tmpHome, 'profiles', 'desktop');
+    fs.mkdirSync(path.join(profileDir, 'node_modules'), { recursive: true });
+    fs.writeFileSync(
+      path.join(profileDir, 'package.json'),
+      JSON.stringify({
+        name: 'dsh-profile-desktop',
+        dependencies: {},
+        dsh: { profile: { bundles: [] } },
+      })
+    );
+
+    process.env.DSH_HOME = tmpHome;
+
+    // 跨站访问 /markdown 应被 403 拦截
+    const res403 = createMockRes();
+    await handleCheckupRequest(
+      {},
+      {
+        method: 'GET',
+        url: `${ROUTE_PREFIX}/markdown?profile=desktop`,
+        socket: { remoteAddress: '127.0.0.1' },
+        headers: { origin: 'https://evil.test' },
+      },
+      res403
+    );
+    assert.equal(res403.statusCode, 403);
+
+    // 本机回环请求 /markdown 应返回 200 与脱敏 Markdown
+    const res200 = createMockRes();
+    await handleCheckupRequest(
+      { tools: { list: () => [{ name: 't1' }] } },
+      {
+        method: 'GET',
+        url: `${ROUTE_PREFIX}/markdown?profile=desktop`,
+        socket: { remoteAddress: '127.0.0.1' },
+        headers: {},
+      },
+      res200
+    );
+    assert.equal(res200.statusCode, 200);
+    const payload = res200.json();
+    assert.equal(payload.ok, true);
+    assert.ok(payload.markdown.includes('## 🩺 DSH Checkup Report (`desktop`)'));
+    assert.ok(payload.markdown.includes('Runtime Tools `1`'));
+    assert.equal(payload.markdown.includes(tmpHome), false, 'Host /markdown 不应泄露本机绝对路径');
+  } finally {
+    if (prevHome === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = prevHome;
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
 });
 
 test('自我体检（Dogfooding）：@lzk2040/dsh-checkup 自身必须 0 安全警告、0 清单异常', () => {

@@ -1,5 +1,6 @@
 import {
   applyFix,
+  formatMarkdownReport,
   listProfiles,
   listSnapshots,
   resolveDshHome,
@@ -136,6 +137,15 @@ export async function handleCheckupRequest(ctx, req, res) {
         const report = runCheckup({ dshHome, profile: requestedProfile });
         report.runtime = collectRuntimeProbe(ctx);
         return sendJson(res, 200, { ok: true, report });
+      }
+
+      if (subPath === '/markdown') {
+        const requestedProfile = url.searchParams.get('profile') || undefined;
+        const category = url.searchParams.get('category') || undefined;
+        const report = runCheckup({ dshHome, profile: requestedProfile });
+        report.runtime = collectRuntimeProbe(ctx);
+        const markdown = formatMarkdownReport(report, { redact: true, category });
+        return sendJson(res, 200, { ok: true, markdown });
       }
 
       if (subPath === '/snapshots') {

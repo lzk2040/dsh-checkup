@@ -17,6 +17,7 @@ export function collectRuntimeProbe(ctx) {
       heapTotal: Math.round((mem.heapTotal / (1024 * 1024)) * 10) / 10,
     },
     registeredToolsCount: null,
+    estimatedRuntimeToolTokens: null,
   };
 
   try {
@@ -27,6 +28,9 @@ export function collectRuntimeProbe(ctx) {
       } else if (ctx.tools.registry instanceof Map) {
         info.registeredToolsCount = ctx.tools.registry.size;
       }
+    }
+    if (typeof info.registeredToolsCount === 'number') {
+      info.estimatedRuntimeToolTokens = info.registeredToolsCount * 220;
     }
   } catch {
     // 忽略运行时探针非关键异常
