@@ -17,6 +17,7 @@ All notable changes to `@lzk2040/dsh-checkup` will be documented in this file.
 - **Native Route Regex Scoping**: Constrained `webServer.register` route matching within `{ ... }` object boundaries to avoid matching unrelated `path` fields outside the call.
 - **Flexible Bisect CLI Argument Order**: `dsh-checkup bisect --profile <p> <action>` now resolves the subcommand cleanly regardless of whether flags appear before or after the action.
 - **UI Bundle Summary Clarity**: Displayed `thirdPartyPlugins` and total `enabledBundles` separately so official packages are not conflated with third-party counts.
+- **Cross-Platform Node 20 Test Runner**: Switched `npm test` to bare `node --test` so test discovery succeeds on Node 20 under Windows `cmd.exe` as well as Node 22 and Linux.
 
 ## [0.3.0] - 2026-12-24
 
