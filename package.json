@@ -1,0 +1,42 @@
+{
+  "name": "dsh-checkup",
+  "version": "0.1.0",
+  "description": "DeepSeek Harness (DSH) 一站式插件体检医生：安全审计、冲突检测、体积与 Token 税分析、环境残骸排查与离线急救。",
+  "type": "module",
+  "license": "MIT",
+  "author": "lzk2040",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lzk2040/dsh-checkup.git"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "checkup",
+    "doctor",
+    "security",
+    "audit",
+    "diagnostics"
+  ],
+  "bin": {
+    "dsh-checkup": "./src/cli/index.js"
+  },
+  "exports": {
+    ".": "./src/core/index.js",
+    "./cli": "./src/cli/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "package.json"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "checkup": "node ./src/cli/index.js",
+    "test": "node --test ./test/*.test.js"
+  }
+}

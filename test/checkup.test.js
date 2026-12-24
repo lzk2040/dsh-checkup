@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { runCheckup } from '../src/core/index.js';
+
+function createMockDshHome() {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-checkup-test-'));
+  const profileDir = path.join(tmpRoot, 'profiles', 'desktop');
+  const nmDir = path.join(profileDir, 'node_modules');
+  fs.mkdirSync(nmDir, { recursive: true });
+
+  // 1. 构造有裸奔路由 & 注册工具的插件 A
+  const pluginADir = path.join(nmDir, 'dsh-leaky-plugin');
+  fs.mkdirSync(pluginADir, { recursive: true });
+  fs.writeFileSync(
+    path.join(pluginADir, 'package.json'),
+    JSON.stringify({
+      name: 'dsh-leaky-plugin',
+      version: '1.0.0',
+      main: 'index.js',
+      dsh: { client: { platform: 'web' } },
+      exports: { '.': './index.js' }, // 故意缺失 ./client
+    })
+  );
+  fs.writeFileSync(
+    path.join(pluginADir, 'index.js'),
+    `
+    export function apply(ctx) {
+      app.post('/api/exec', (req, res) => res.end('ok'));
+      ctx.registerTool('shared_tool', () => {});
+      const keyPath = home + '/.ssh/id_rsa';
+    }
+    `
+  );
+
+  // 2. 构造与插件 A 同名工具冲突的插件 B
+  const pluginBDir = path.join(nmDir, 'dsh-conflict-plugin');
+  fs.mkdirSync(pluginBDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(pluginBDir, 'package.json'),
+    JSON.stringify({ name: 'dsh-conflict-plugin', version: '1.0.0', main: 'index.js' })
+  );
+  fs.writeFileSync(
+    path.join(pluginBDir, 'index.js'),
+    `
+    export function apply(ctx) {
+      ctx.registerTool('shared_tool', () => {});
+    }
+    `
+  );
+
+  // 3. 构造 profile package.json（含吃灰插件、断链 link:、以及微信目录脆性依赖）
+  const wechatFake = path.join(tmpRoot, 'xwechat_files', 'pkg.tgz');
+  fs.mkdirSync(path.dirname(wechatFake), { recursive: true });
+  fs.writeFileSync(wechatFake, 'fake-tgz');
+
+  fs.writeFileSync(
+    path.join(profileDir, 'package.json'),
+    JSON.stringify({
+      name: 'dsh-profile-desktop',
+      dependencies: {
+        'dsh-leaky-plugin': '1.0.0',
+        'dsh-conflict-plugin': '1.0.0',
+        'dsh-idle-plugin': '1.0.0',
+        'dsh-broken-link': 'link:./not-exist-dir',
+        'dsh-wechat-tgz': `file:${wechatFake}`,
+      },
+      dsh: {
+        profile: {
+          bundles: ['dsh-leaky-plugin', 'dsh-conflict-plugin', 'dsh-broken-link'],
+        },
+      },
+    })
+  );
+
+  // 4. 构造 cordis.patch.yml（含重复 id、注释吞行、明文 API key）
+  fs.writeFileSync(
+    path.join(profileDir, 'cordis.patch.yml'),
+    [
+      '- id: ui-chat',
+      '  config:',
+      '    apiKey: sk-1234567890abcdefghijklmnop',
+      '- id: ui-chat',
+      '  config:',
+      '    enabled: true',
+      '# 乱码注释吞掉了换行?- id: fast-mode',
+      '  config:',
+      '    enabled: true',
+    ].join('\n')
+  );
+
+  // 5. 制造 12 个 .bak 残骸文件
+  for (let i = 0; i < 12; i++) {
+    fs.writeFileSync(path.join(profileDir, `package.json.bak-2026120${i}`), '{}');
+  }
+
+  return tmpRoot;
+}
+
+test('runCheckup 应精准检测安全、冲突、体积与残骸四大类问题', () => {
+  const mockHome = createMockDshHome();
+  try {
+    const report = runCheckup({ dshHome: mockHome, profile: 'desktop' });
+    const ids = new Set(report.issues.map((i) => i.id));
+
+    assert.equal(report.profile, 'desktop');
+    assert.ok(ids.has('SEC-PLAIN-SECRET-L3'), '应检出明文密钥');
+    assert.ok(ids.has('SEC-UNAUTH-ROUTE-dsh-leaky-plugin'), '应检出未鉴权 HTTP 路由');
+    assert.ok(ids.has('SEC-SENSITIVE-PATH-dsh-leaky-plugin'), '应检出敏感路径访问');
+    assert.ok(ids.has('CONF-DUP-PATCH-ui-chat'), '应检出 cordis.patch.yml 重复 ID');
+    assert.ok(ids.has('CONF-TOOL-shared_tool'), '应检出同名 Tool 冲突');
+    assert.ok(ids.has('BUDGET-IDLE-DEPS'), '应检出未启用的吃灰依赖');
+    assert.ok(ids.has('HYG-PATCH-BROKEN-LINE-7'), '应检出注释吞行损坏的 YAML');
+    assert.ok(ids.has('HYG-BROKEN-LINK-dsh-broken-link'), '应检出断链 link: 依赖');
+    assert.ok(ids.has('HYG-FRAGILE-DEP-dsh-wechat-tgz'), '应检出易失微信目录依赖');
+    assert.ok(ids.has('HYG-CLIENT-EXPORT-MISMATCH-dsh-leaky-plugin'), '应检出 dsh.client 缺少 exports["./client"]');
+    assert.ok(ids.has('HYG-BACKUP-RESIDUES'), '应检出备份残骸堆积');
+
+    assert.ok(report.scores.overall < 70, `问题很多时综合分应较低，实际为 ${report.scores.overall}`);
+  } finally {
+    fs.rmSync(mockHome, { recursive: true, force: true });
+  }
+});
