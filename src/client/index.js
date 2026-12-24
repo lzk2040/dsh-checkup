@@ -486,7 +486,8 @@ window.__ModuleLoader__.load({
                   h(
                     'div',
                     { style: { fontSize: 12, opacity: 0.82, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' } },
-                    h('span', null, `第三方插件: ${report.stats.thirdPartyPlugins}（启用 ${report.stats.enabledBundles}）`),
+                    h('span', null, `第三方插件: ${report.stats.thirdPartyPlugins}`),
+                    h('span', null, `已启用 Bundles: ${report.stats.enabledBundles}`),
                     h('span', null, `预估常驻 Token: ~${report.summaries?.budget?.totalEstimatedTokens || 0}`),
                     typeof report.runtime?.registeredToolsCount === 'number' &&
                       h('span', null, `运行时工具: ${report.runtime.registeredToolsCount}`),

@@ -70,7 +70,10 @@ export function redactText(text, { dshHome, homedir = os.homedir() } = {}) {
 
   const replacers = buildPathReplacers(dshHome, homedir);
   for (const r of replacers) {
-    result = result.replace(new RegExp(escapeRegex(r.pattern), r.flags), r.replacement);
+    result = result.replace(
+      new RegExp(`${escapeRegex(r.pattern)}(?=$|[\\\\/\\s'"\`),;:\\]])`, r.flags),
+      r.replacement
+    );
   }
 
   result = result.replace(WIN_USERS_REGEX, '$1<user>');

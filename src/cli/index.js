@@ -50,11 +50,10 @@ function parseArgs(argv) {
     exclude: [],
     bisectAction: null,
   };
+  const positionals = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === 'bisect' && !opts.bisectAction) {
-      opts.bisectAction = argv[i + 1] && !argv[i + 1].startsWith('-') ? argv[++i] : 'status';
-    } else if (arg === '--json') opts.json = true;
+    if (arg === '--json') opts.json = true;
     else if (arg === '--markdown') opts.markdown = true;
     else if (arg === '--dry-run') opts.dryRun = true;
     else if (arg === '--list-snapshots') opts.listSnapshots = true;
@@ -75,7 +74,12 @@ function parseArgs(argv) {
         .map((s) => s.trim())
         .filter(Boolean);
       opts.exclude.push(...parts);
+    } else if (!arg.startsWith('-')) {
+      positionals.push(arg);
     }
+  }
+  if (positionals[0] === 'bisect') {
+    opts.bisectAction = positionals[1] || 'status';
   }
   return opts;
 }

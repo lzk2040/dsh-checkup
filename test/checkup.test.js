@@ -196,3 +196,44 @@ test('runCheckup 应动态同步 package.json 版本号 (0.4.0) 并检出 webSer
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('conflict 检测不应跨越 webServer.register 对象右花括号误匹配无关 path 字段', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-checkup-brace-bound-'));
+  try {
+    const profileDir = path.join(tmpRoot, 'profiles', 'desktop');
+    const nmDir = path.join(profileDir, 'node_modules');
+    for (const name of ['dsh-safe-a', 'dsh-safe-b']) {
+      fs.mkdirSync(path.join(nmDir, name), { recursive: true });
+      fs.writeFileSync(
+        path.join(nmDir, name, 'package.json'),
+        JSON.stringify({ name, version: '1.0.0', main: 'index.js' })
+      );
+      fs.writeFileSync(
+        path.join(nmDir, name, 'index.js'),
+        `
+        export function apply(ctx) {
+          ctx.webServer.register({ kind: 'exact', handler: () => {} });
+          const unrelatedCfg = { path: '/etc/hosts' };
+          return unrelatedCfg;
+        }
+        `
+      );
+    }
+    fs.writeFileSync(
+      path.join(profileDir, 'package.json'),
+      JSON.stringify({
+        name: 'dsh-profile-desktop',
+        dependencies: { 'dsh-safe-a': '1.0.0', 'dsh-safe-b': '1.0.0' },
+        dsh: { profile: { bundles: ['dsh-safe-a', 'dsh-safe-b'] } },
+      })
+    );
+    const report = runCheckup({ dshHome: tmpRoot, profile: 'desktop' });
+    assert.equal(
+      report.issues.some((i) => i.id === 'CONF-ROUTE-/etc/hosts'),
+      false,
+      '不应跨越对象边界将无关的 path 字段误报为路由冲突'
+    );
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});

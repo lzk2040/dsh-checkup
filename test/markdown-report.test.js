@@ -7,6 +7,7 @@ test('redactText 应精准脱敏 Windows/POSIX 路径、大小写混合驱动器
     'dsh: C:\\Users\\Alice\\.dsh\\profiles\\desktop\\cordis.patch.yml:3',
     'posix-dsh: c:/users/alice/.dsh/profiles/desktop/package.json',
     'home-win: C:\\Users\\Alice\\Documents\\xwechat_files\\pkg.tgz',
+    'prefix-collision: C:\\Users\\AliceSmith\\secret.txt',
     'other-win: D:\\Users\\Bob\\Downloads\\plugin.tgz',
     'mac: /Users/charlie/projects/dsh-plugin',
     'linux: /home/dave/.config/secret',
@@ -24,6 +25,8 @@ test('redactText 应精准脱敏 Windows/POSIX 路径、大小写混合驱动器
   assert.ok(out.includes('$DSH_HOME/profiles/desktop/cordis.patch.yml:3') || out.includes('$DSH_HOME\\profiles\\desktop\\cordis.patch.yml:3'));
   assert.ok(out.includes('$DSH_HOME/profiles/desktop/package.json'));
   assert.ok(out.includes('~\\Documents\\xwechat_files\\pkg.tgz') || out.includes('~/Documents/xwechat_files/pkg.tgz'));
+  assert.ok(out.includes('C:\\Users\\<user>\\secret.txt'), `前缀重叠用户名不得部分泄露，实际:\n${out}`);
+  assert.equal(/Smith/i.test(out), false, `不应泄露用户名后缀 Smith，实际:\n${out}`);
   assert.ok(out.includes('D:\\Users\\<user>\\Downloads\\plugin.tgz'));
   assert.ok(out.includes('/Users/<user>/projects/dsh-plugin'));
   assert.ok(out.includes('/home/<user>/.config/secret'));

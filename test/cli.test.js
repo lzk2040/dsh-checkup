@@ -150,3 +150,23 @@ test('CLI bisect start/status/good/reset 端到端流程应正常收敛并恢复
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('CLI bisect 在子命令前传入选项（如 bisect --profile desktop start/reset）仍应正确识别子命令', () => {
+  const { root, profileDir } = createCliFixture({ withSecurityCritical: false });
+  try {
+    const start = runCli(['bisect', '--dsh-home', root, '--profile', 'desktop', 'start', '--json']);
+    assert.equal(start.status, 0, start.stderr);
+    const startData = JSON.parse(start.stdout);
+    assert.equal(startData.status, 'in_progress', 'flags 在前时仍应执行 start 而非静默落回 status');
+
+    const reset = runCli(['bisect', '--dsh-home', root, '--profile', 'desktop', 'reset', '--json']);
+    assert.equal(reset.status, 0, reset.stderr);
+    const resetData = JSON.parse(reset.stdout);
+    assert.ok(resetData.restoredSnapshotId, 'flags 在前时仍应执行 reset 回滚基线');
+
+    const pkg = JSON.parse(fs.readFileSync(path.join(profileDir, 'package.json'), 'utf8'));
+    assert.deepEqual(pkg.dsh.profile.bundles, ['@deepseek-ai/dsh-core', 'dsh-alpha', 'dsh-beta']);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

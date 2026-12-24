@@ -11,7 +11,7 @@ const ROUTE_PATH_REGEX =
   /\b(?:router|app|server|fastify|koa|hono)\.(?:get|post|put|delete|patch|all|use)\s*\(\s*['"`](\/[a-zA-Z0-9_./:-]{2,80})['"`]/g;
 
 const NATIVE_WEB_SERVER_ROUTE_REGEX =
-  /\bwebServer\.register\s*\(\s*\{[\s\S]{0,200}?path\s*:\s*['"`](\/[a-zA-Z0-9_./:-]{2,80})['"`]/g;
+  /\bwebServer\.register\s*\(\s*\{[^}]{0,200}path\s*:\s*['"`](\/[a-zA-Z0-9_./:-]{2,80})['"`]/g;
 
 function normalizeRoutePath(routePath) {
   if (!routePath) return '';

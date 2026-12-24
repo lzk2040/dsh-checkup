@@ -137,6 +137,12 @@ test('Client 模块应符合 window.__ModuleLoader__.load 契约并注入 settin
   assert.ok(clientCode.includes('execCommand'), 'Client 应包含剪贴板 API 不可用时的 execCommand 降级回退');
   assert.ok(clientCode.includes('bisect start'), 'Client 应露出离线 CLI bisect 急救引导');
   assert.ok(clientCode.includes('topDiskPlugins'), 'Client 应渲染折叠式体积与 Token Top 榜');
+  assert.equal(
+    clientCode.includes('第三方插件: ${report.stats.thirdPartyPlugins}（启用 ${report.stats.enabledBundles}）'),
+    false,
+    '不应把包含官方包的 enabledBundles 嵌套写成第三方插件启用数'
+  );
+  assert.ok(clientCode.includes('已启用 Bundles:'), '应独立展示已启用 Bundles 总数');
 });
 
 test('Client 复制脱敏报告在 Clipboard API 受限时应降级为 textarea + execCommand 无报错完成', async () => {
