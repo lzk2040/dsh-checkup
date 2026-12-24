@@ -47,6 +47,10 @@ export function runHygieneAudit(ctx) {
         detail: `检测到注释行末尾直接粘连了 "- id:" 配置项，导致该插件配置被注释掉或引发 YAML 解析错误。片段：${item.text.slice(0, 80)}`,
         evidence: `${ctx.patchPath}:${item.lineNo}`,
         suggestion: '用 UTF-8 编码打开 cordis.patch.yml，在 "- id:" 前补回换行符并修复乱码注释。',
+        fixAction: {
+          action: 'fix-broken-patch-line',
+          label: '一键补回换行符',
+        },
       });
     }
   }
@@ -71,6 +75,9 @@ export function runHygieneAudit(ctx) {
           detail: `依赖声明 "${plugin.versionSpec}" 指向的路径不存在：${absTarget}。`,
           evidence: absTarget,
           suggestion: '重新安装该插件，或将其从 package.json 与 bundles 中移除。',
+          fixAction: plugin.enabled
+            ? { action: 'disable-plugin', target: plugin.name, label: `安全禁用 ${plugin.name}` }
+            : undefined,
         });
       } else {
         for (const fp of FRAGILE_PATH_PATTERNS) {
@@ -188,6 +195,10 @@ export function runHygieneAudit(ctx) {
         detail: `发现大量 .bak-* / .parked / _tmp_* 文件（示例：${residues.slice(0, 4).join('、')} 等），影响目录整洁且可能干扰排障。`,
         evidence: `${ctx.profileDir} (${residues.length} files)`,
         suggestion: '确认当前配置稳定后，可将旧备份归档到单独目录或清理 14 天前的历史备份。',
+        fixAction: {
+          action: 'archive-backups',
+          label: `一键安全归档 ${residues.length} 个残骸`,
+        },
       });
     }
   }

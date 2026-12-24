@@ -47,7 +47,7 @@ export function runCheckup(options = {}) {
   const scores = computeScores(issues);
 
   return {
-    version: '0.1.0',
+    version: '0.3.0',
     timestamp: new Date().toISOString(),
     durationMs: Date.now() - startedAt,
     dshHome,

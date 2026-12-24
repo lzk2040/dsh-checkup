@@ -2,3 +2,5 @@ export { runCheckup } from './runner.js';
 export { resolveDshHome, listProfiles, selectDefaultProfile, loadProfileContext } from './dsh-env.js';
 export { computeScores } from './scorer.js';
 export { formatBytes } from './rules/budget.js';
+export { createSnapshot, listSnapshots, rollbackSnapshot, getSnapshotsDir } from './snapshot.js';
+export { applyFix, SUPPORTED_FIX_ACTIONS } from './fixer.js';

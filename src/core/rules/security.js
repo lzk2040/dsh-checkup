@@ -125,6 +125,9 @@ export function runSecurityAudit(ctx) {
         detail: `插件注册了 HTTP 路由但在同文件未发现鉴权/Origin 校验逻辑：${[...unprotectedRoutes].slice(0, 3).join('、')}。任意网页可能通过本地请求调用这些接口。`,
         evidence: [...unprotectedRoutes].slice(0, 5).join('; '),
         suggestion: '确认该插件路由是否接入了 DSH 访问控制，或如非必需则禁用/升级该插件。',
+        fixAction: plugin.enabled
+          ? { action: 'disable-plugin', target: plugin.name, label: `安全禁用 ${plugin.name}` }
+          : undefined,
       });
     }
 

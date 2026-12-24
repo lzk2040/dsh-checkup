@@ -7,6 +7,10 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useCallback, useMemo } = React;
 
     const API_BASE = '/api/dsh-checkup';
+    const WRITE_HEADERS = {
+      'Content-Type': 'application/json',
+      'X-DSH-Checkup-Intent': 'write',
+    };
 
     const CAT_META = [
       { key: 'security', label: '安全与权限', weight: '35%', desc: '裸奔路由、敏感路径、明文密钥' },
@@ -38,10 +42,25 @@ window.__ModuleLoader__.load({
       const [profiles, setProfiles] = useState([]);
       const [selectedProfile, setSelectedProfile] = useState('');
       const [report, setReport] = useState(null);
+      const [snapshots, setSnapshots] = useState([]);
+      const [showSnapshots, setShowSnapshots] = useState(false);
       const [loading, setLoading] = useState(false);
+      const [busyAction, setBusyAction] = useState('');
       const [error, setError] = useState('');
+      const [notice, setNotice] = useState('');
       const [catFilter, setCatFilter] = useState('all');
       const [sevFilter, setSevFilter] = useState('all');
+
+      const fetchSnapshots = useCallback(async (profileName) => {
+        try {
+          const qs = profileName ? `?profile=${encodeURIComponent(profileName)}` : '';
+          const res = await fetch(`${API_BASE}/snapshots${qs}`, { cache: 'no-store' });
+          const data = await res.json();
+          if (res.ok && data.ok) setSnapshots(data.snapshots || []);
+        } catch {
+          // 忽略快照列表拉取失败
+        }
+      }, []);
 
       const runScan = useCallback(async (profileName) => {
         setLoading(true);
@@ -57,19 +76,76 @@ window.__ModuleLoader__.load({
           if (Array.isArray(data.report?.availableProfiles)) {
             setProfiles(data.report.availableProfiles);
           }
-          if (!profileName && data.report?.profile) {
-            setSelectedProfile(data.report.profile);
-          }
+          const activeProf = profileName || data.report?.profile || '';
+          if (!profileName && activeProf) setSelectedProfile(activeProf);
+          fetchSnapshots(activeProf);
         } catch (err) {
           setError(err?.message || String(err));
         } finally {
           setLoading(false);
         }
-      }, []);
+      }, [fetchSnapshots]);
 
       useEffect(() => {
         runScan('');
       }, [runScan]);
+
+      const handleApplyFix = useCallback(
+        async (fixAction) => {
+          if (!fixAction || busyAction) return;
+          setBusyAction(fixAction.action);
+          setError('');
+          setNotice('');
+          try {
+            const res = await fetch(`${API_BASE}/fix`, {
+              method: 'POST',
+              headers: WRITE_HEADERS,
+              body: JSON.stringify({
+                profile: selectedProfile || report?.profile,
+                action: fixAction.action,
+                target: fixAction.target,
+              }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+            setNotice(data.result?.summary || '修复完成');
+            await runScan(selectedProfile || report?.profile);
+          } catch (err) {
+            setError(`修复失败：${err?.message || String(err)}`);
+          } finally {
+            setBusyAction('');
+          }
+        },
+        [busyAction, selectedProfile, report, runScan]
+      );
+
+      const handleRollback = useCallback(
+        async (snapshotId) => {
+          if (!snapshotId || busyAction) return;
+          setBusyAction(snapshotId);
+          setError('');
+          setNotice('');
+          try {
+            const res = await fetch(`${API_BASE}/rollback`, {
+              method: 'POST',
+              headers: WRITE_HEADERS,
+              body: JSON.stringify({
+                profile: selectedProfile || report?.profile,
+                snapshotId,
+              }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+            setNotice(`已成功回滚快照 ${snapshotId}`);
+            await runScan(selectedProfile || report?.profile);
+          } catch (err) {
+            setError(`回滚失败：${err?.message || String(err)}`);
+          } finally {
+            setBusyAction('');
+          }
+        },
+        [busyAction, selectedProfile, report, runScan]
+      );
 
       const filteredIssues = useMemo(() => {
         const list = report?.issues || [];
@@ -98,16 +174,16 @@ window.__ModuleLoader__.load({
         background: 'var(--bg-secondary, rgba(128,128,128,0.05))',
       };
 
-      const btnStyle = (primary) => ({
+      const btnStyle = (primary, disabled) => ({
         padding: '6px 12px',
         borderRadius: 7,
         border: primary ? 'none' : '1px solid var(--border-color, rgba(128,128,128,0.3))',
         background: primary ? '#2563eb' : 'transparent',
         color: primary ? '#fff' : 'inherit',
-        cursor: loading ? 'not-allowed' : 'pointer',
+        cursor: disabled ? 'not-allowed' : 'pointer',
         fontSize: 13,
         fontWeight: 500,
-        opacity: loading ? 0.65 : 1,
+        opacity: disabled ? 0.6 : 1,
       });
 
       return h(
@@ -124,12 +200,12 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { style: { fontSize: 12, opacity: 0.72, marginTop: 4 } },
-              '纯只读诊断 · 零 Agent 工具 Token 税 · 覆盖安全、冲突、体积与残骸四维审计'
+              '零 Agent 工具 Token 税 · 写前强制快照 · 四维深度诊断与一键可逆修复'
             )
           ),
           h(
             'div',
-            { style: { display: 'flex', alignItems: 'center', gap: 8 } },
+            { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
             profiles.length > 0 &&
               h(
                 'select',
@@ -153,18 +229,38 @@ window.__ModuleLoader__.load({
               ),
             h(
               'button',
-              { type: 'button', disabled: loading, onClick: () => runScan(selectedProfile), style: btnStyle(true) },
+              { type: 'button', disabled: loading, onClick: () => runScan(selectedProfile), style: btnStyle(true, loading) },
               loading ? '体检中...' : '一键体检'
             ),
             h(
               'button',
-              { type: 'button', disabled: !report, onClick: exportJson, style: btnStyle(false) },
+              { type: 'button', onClick: () => setShowSnapshots(!showSnapshots), style: btnStyle(false, false) },
+              `历史快照 (${snapshots.length})`
+            ),
+            h(
+              'button',
+              { type: 'button', disabled: !report, onClick: exportJson, style: btnStyle(false, !report) },
               '导出 JSON'
             )
           )
         ),
 
-        // 错误提示
+        // 通知与错误提示
+        notice &&
+          h(
+            'div',
+            {
+              style: {
+                ...cardStyle,
+                borderColor: 'rgba(22,163,74,0.45)',
+                background: 'rgba(22,163,74,0.1)',
+                color: '#16a34a',
+                marginBottom: 12,
+                fontSize: 13,
+              },
+            },
+            `✓ ${notice}`
+          ),
         error &&
           h(
             'div',
@@ -174,11 +270,69 @@ window.__ModuleLoader__.load({
                 borderColor: 'rgba(239,68,68,0.5)',
                 background: 'rgba(239,68,68,0.1)',
                 color: '#ef4444',
-                marginBottom: 14,
+                marginBottom: 12,
                 fontSize: 13,
               },
             },
-            `体检请求失败：${error}`
+            error
+          ),
+
+        // 历史快照与一键回滚面板
+        showSnapshots &&
+          h(
+            'div',
+            { style: { ...cardStyle, marginBottom: 14 } },
+            h(
+              'div',
+              { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 } },
+              h('strong', { style: { fontSize: 14 } }, '写前快照与一键回滚'),
+              h('span', { style: { fontSize: 12, opacity: 0.7 } }, '每次修复前自动备份配置与归档文件')
+            ),
+            snapshots.length === 0
+              ? h('div', { style: { fontSize: 12, opacity: 0.7 } }, '暂无快照记录（执行一键修复后会自动生成）。')
+              : h(
+                  'div',
+                  { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+                  snapshots.slice(0, 10).map((s) =>
+                    h(
+                      'div',
+                      {
+                        key: s.id,
+                        style: {
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 10,
+                          padding: '8px 10px',
+                          borderRadius: 7,
+                          background: 'rgba(128,128,128,0.06)',
+                          fontSize: 12,
+                        },
+                      },
+                      h(
+                        'div',
+                        null,
+                        h('div', { style: { fontWeight: 600 } }, `${s.summary || s.action} (${s.id})`),
+                        h(
+                          'div',
+                          { style: { opacity: 0.7, marginTop: 2 } },
+                          `时间: ${s.createdAt} · 备份配置: ${(s.backedUpFiles || []).length} · 归档文件: ${(s.archivedFiles || []).length}` +
+                            (s.rolledBackAt ? ` · 已于 ${s.rolledBackAt} 回滚` : '')
+                        )
+                      ),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          disabled: Boolean(busyAction),
+                          onClick: () => handleRollback(s.id),
+                          style: btnStyle(false, Boolean(busyAction)),
+                        },
+                        busyAction === s.id ? '回滚中...' : '一键回滚'
+                      )
+                    )
+                  )
+                )
           ),
 
         // 主报告内容
@@ -186,7 +340,6 @@ window.__ModuleLoader__.load({
           h(
             React.Fragment,
             null,
-            // 综合健康分总览
             h(
               'div',
               {
@@ -321,7 +474,7 @@ window.__ModuleLoader__.load({
               })
             ),
 
-            // 问题列表标题与重置筛选
+            // 诊断详情
             h(
               'div',
               { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 } },
@@ -335,13 +488,12 @@ window.__ModuleLoader__.load({
                       setCatFilter('all');
                       setSevFilter('all');
                     },
-                    style: { ...btnStyle(false), padding: '3px 9px', fontSize: 12 },
+                    style: { ...btnStyle(false, false), padding: '3px 9px', fontSize: 12 },
                   },
                   '重置筛选'
                 )
             ),
 
-            // 问题卡片列表
             filteredIssues.length === 0
               ? h(
                   'div',
@@ -376,11 +528,28 @@ window.__ModuleLoader__.load({
                         h('span', { style: { fontSize: 14, fontWeight: 600 } }, issue.title),
                         h('span', { style: { fontSize: 12, opacity: 0.65 } }, `· ${issue.plugin}`)
                       ),
-                      h('div', { style: { fontSize: 13, opacity: 0.88, lineHeight: 1.5, marginBottom: 6 } }, issue.detail),
+                      h('div', { style: { fontSize: 13, opacity: 0.88, lineHeight: 1.5, marginBottom: 8 } }, issue.detail),
                       h(
                         'div',
-                        { style: { fontSize: 12, color: '#16a34a' } },
-                        `建议：${issue.suggestion}`
+                        { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 } },
+                        h('div', { style: { fontSize: 12, color: '#16a34a' } }, `建议：${issue.suggestion}`),
+                        issue.fixAction &&
+                          h(
+                            'button',
+                            {
+                              type: 'button',
+                              disabled: Boolean(busyAction),
+                              onClick: () => handleApplyFix(issue.fixAction),
+                              style: {
+                                ...btnStyle(false, Boolean(busyAction)),
+                                padding: '4px 10px',
+                                fontSize: 12,
+                                borderColor: '#16a34a',
+                                color: '#16a34a',
+                              },
+                            },
+                            busyAction === issue.fixAction.action ? '修复中...' : issue.fixAction.label
+                          )
                       )
                     );
                   })

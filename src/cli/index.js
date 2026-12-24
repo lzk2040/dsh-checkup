@@ -1,10 +1,17 @@
 #!/usr/bin/env node
-import { runCheckup, formatBytes } from '../core/index.js';
+import {
+  applyFix,
+  formatBytes,
+  listSnapshots,
+  resolveDshHome,
+  rollbackSnapshot,
+  runCheckup,
+  selectDefaultProfile,
+} from '../core/index.js';
 
 const ANSI = {
   reset: '\x1b[0m',
   bold: '\x1b[1m',
-  dim: '\x1b[2m',
   red: '\x1b[31m',
   green: '\x1b[32m',
   yellow: '\x1b[33m',
@@ -26,14 +33,19 @@ const SEV_STYLE = {
 };
 
 function parseArgs(argv) {
-  const opts = { json: false, help: false };
+  const opts = { json: false, help: false, dryRun: false, listSnapshots: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--json') opts.json = true;
+    else if (arg === '--dry-run') opts.dryRun = true;
+    else if (arg === '--list-snapshots') opts.listSnapshots = true;
     else if (arg === '-h' || arg === '--help') opts.help = true;
     else if ((arg === '-p' || arg === '--profile') && argv[i + 1]) opts.profile = argv[++i];
     else if (arg === '--dsh-home' && argv[i + 1]) opts.dshHome = argv[++i];
     else if ((arg === '-c' || arg === '--category') && argv[i + 1]) opts.category = argv[++i];
+    else if (arg === '--fix' && argv[i + 1]) opts.fix = argv[++i];
+    else if (arg === '--target' && argv[i + 1]) opts.target = argv[++i];
+    else if (arg === '--rollback' && argv[i + 1]) opts.rollback = argv[++i];
   }
   return opts;
 }
@@ -44,12 +56,19 @@ function printHelp() {
 用法:
   dsh-checkup [选项]
 
-选项:
-  -p, --profile <name>    指定体检的 profile（默认自动识别 desktop/web）
-  --dsh-home <path>       指定 DSH 主目录（默认 ~/.dsh 或 $DSH_HOME）
-  -c, --category <name>   仅显示指定维度 (security|conflict|budget|hygiene)
-  --json                  以 JSON 格式输出完整体检报告
-  -h, --help              显示帮助信息
+体检选项:
+  -p, --profile <name>     指定体检的 profile（默认自动识别 desktop/web）
+  --dsh-home <path>        指定 DSH 主目录（默认 ~/.dsh 或 $DSH_HOME）
+  -c, --category <name>    仅显示指定维度 (security|conflict|budget|hygiene)
+  --json                   以 JSON 格式输出结构化结果
+
+可逆修复与回滚选项（写前强制快照）:
+  --fix <action>           执行白名单修复 (archive-backups | remove-idle-deps | disable-plugin | fix-broken-patch-line)
+  --target <plugin>        配合 --fix disable-plugin 指定要禁用的插件名
+  --dry-run                仅预演将要修改的内容，不写入磁盘
+  --list-snapshots         列出当前 profile 的所有历史快照
+  --rollback <snapshotId>  一键回滚到指定快照
+  -h, --help               显示帮助信息
 `);
 }
 
@@ -77,9 +96,7 @@ function renderReport(report, categoryFilter) {
   const { scores, stats, summaries } = report;
   const c = scoreColor(scores.overall);
 
-  console.log(
-    `\n${ANSI.bold}🩺 DSH 插件体检报告 (dsh-checkup v${report.version})${ANSI.reset}`
-  );
+  console.log(`\n${ANSI.bold}🩺 DSH 插件体检报告 (@lzk2040/dsh-checkup v${report.version})${ANSI.reset}`);
   console.log(
     `${ANSI.gray}目录: ${report.dshHome}  |  Profile: ${report.profile} (可用: ${report.availableProfiles.join(', ')})  |  耗时: ${report.durationMs}ms${ANSI.reset}`
   );
@@ -135,6 +152,12 @@ function renderReport(report, categoryFilter) {
     );
     console.log(`   详情: ${issue.detail}`);
     console.log(`   建议: ${ANSI.green}${issue.suggestion}${ANSI.reset}`);
+    if (issue.fixAction) {
+      const targetFlag = issue.fixAction.target ? ` --target ${issue.fixAction.target}` : '';
+      console.log(
+        `   ${ANSI.cyan}可逆修复: dsh-checkup --profile ${report.profile} --fix ${issue.fixAction.action}${targetFlag} --dry-run${ANSI.reset}`
+      );
+    }
   });
   console.log('');
 }
@@ -147,17 +170,71 @@ function main() {
   }
 
   try {
-    const report = runCheckup({
-      dshHome: opts.dshHome,
-      profile: opts.profile,
-    });
+    const dshHome = resolveDshHome(opts.dshHome);
+
+    if (opts.listSnapshots) {
+      const profileName = selectDefaultProfile(dshHome, opts.profile);
+      const snapshots = profileName ? listSnapshots(dshHome, profileName) : [];
+      if (opts.json) {
+        console.log(JSON.stringify({ profile: profileName, snapshots }, null, 2));
+      } else {
+        console.log(`\n📦 Profile "${profileName}" 历史快照 (${snapshots.length} 个):`);
+        for (const s of snapshots) {
+          console.log(`  - ${s.id}  |  ${s.createdAt}  |  ${s.summary || s.action}`);
+        }
+        console.log('');
+      }
+      return;
+    }
+
+    if (opts.fix) {
+      const result = applyFix({
+        dshHome,
+        profile: opts.profile,
+        action: opts.fix,
+        target: opts.target,
+        dryRun: opts.dryRun,
+      });
+      if (opts.json) {
+        console.log(JSON.stringify(result, null, 2));
+      } else {
+        console.log(`\n${ANSI.green}✓ ${result.summary}${ANSI.reset}`);
+        if (result.affected?.length > 0) {
+          console.log(`  受影响项 (${result.affected.length}): ${result.affected.slice(0, 10).join(', ')}${result.affected.length > 10 ? ' ...' : ''}`);
+        }
+        if (result.snapshotId) {
+          console.log(`  ${ANSI.gray}如需撤销: dsh-checkup --profile ${result.profile} --rollback ${result.snapshotId}${ANSI.reset}`);
+        }
+        console.log('');
+      }
+      return;
+    }
+
+    if (opts.rollback) {
+      const profileName = selectDefaultProfile(dshHome, opts.profile);
+      const result = rollbackSnapshot({
+        dshHome,
+        profileName,
+        snapshotId: opts.rollback,
+      });
+      if (opts.json) {
+        console.log(JSON.stringify(result, null, 2));
+      } else {
+        console.log(
+          `\n${ANSI.green}✓ 已回滚快照 ${result.snapshotId}${ANSI.reset}（恢复配置 ${result.restoredFiles.length} 个，还原归档文件 ${result.restoredArchived.length} 个）\n`
+        );
+      }
+      return;
+    }
+
+    const report = runCheckup({ dshHome, profile: opts.profile });
     if (opts.json) {
       console.log(JSON.stringify(report, null, 2));
     } else {
       renderReport(report, opts.category);
     }
   } catch (err) {
-    console.error(`${ANSI.red}体检执行失败:${ANSI.reset} ${err.message}`);
+    console.error(`${ANSI.red}执行失败:${ANSI.reset} ${err.message}`);
     process.exit(1);
   }
 }

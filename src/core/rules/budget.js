@@ -118,6 +118,10 @@ export function runBudgetAudit(ctx) {
       detail: `以下包位于 package.json dependencies 中，但未出现在 dsh.profile.bundles 启用列表：${idlePlugins.join('、')}。`,
       evidence: idlePlugins.join(', '),
       suggestion: '确认不再需要后从 package.json 移除，减少升级与磁盘负担。',
+      fixAction: {
+        action: 'remove-idle-deps',
+        label: `一键移除 ${idlePlugins.length} 个吃灰依赖`,
+      },
     });
   }
 

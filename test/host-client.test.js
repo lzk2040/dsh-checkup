@@ -35,7 +35,7 @@ test('Host 安全准入校验应拦截跨站、非回环与非法 Origin 请求'
   assert.equal(isAuthorizedRequest({ socket: { remoteAddress: '127.0.0.1' }, headers: { origin: 'https://evil.example.com' } }).ok, false);
 });
 
-test('Host apply() 应注册只读 /api/dsh-checkup 路由且拦截非 GET 请求', () => {
+test('Host apply() 应注册 /api/dsh-checkup 路由并拦截无写意图头的 POST 与跨站请求', async () => {
   assert.equal(name, 'dsh-checkup');
   let registered = null;
   let toolRegistered = false;
@@ -59,14 +59,19 @@ test('Host apply() 应注册只读 /api/dsh-checkup 路由且拦截非 GET 请�
   assert.equal(registered.kind, 'prefix');
   assert.equal(registered.path, ROUTE_PREFIX);
 
-  // POST 应返回 405
+  // DELETE 应返回 405
   const res405 = createMockRes();
-  handleCheckupRequest(mockCtx, { method: 'POST', url: `${ROUTE_PREFIX}/report`, socket: { remoteAddress: '127.0.0.1' }, headers: {} }, res405);
+  await handleCheckupRequest(mockCtx, { method: 'DELETE', url: `${ROUTE_PREFIX}/report`, socket: { remoteAddress: '127.0.0.1' }, headers: {} }, res405);
   assert.equal(res405.statusCode, 405);
+
+  // 缺少 X-DSH-Checkup-Intent 的 POST 应返回 403（防 CSRF）
+  const resNoIntent = createMockRes();
+  await handleCheckupRequest(mockCtx, { method: 'POST', url: `${ROUTE_PREFIX}/fix`, socket: { remoteAddress: '127.0.0.1' }, headers: {} }, resNoIntent);
+  assert.equal(resNoIntent.statusCode, 403);
 
   // 跨站 GET 应返回 403
   const res403 = createMockRes();
-  handleCheckupRequest(mockCtx, { method: 'GET', url: `${ROUTE_PREFIX}/report`, socket: { remoteAddress: '127.0.0.1' }, headers: { origin: 'https://attacker.test' } }, res403);
+  await handleCheckupRequest(mockCtx, { method: 'GET', url: `${ROUTE_PREFIX}/report`, socket: { remoteAddress: '127.0.0.1' }, headers: { origin: 'https://attacker.test' } }, res403);
   assert.equal(res403.statusCode, 403);
 });
 
