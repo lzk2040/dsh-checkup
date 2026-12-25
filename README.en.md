@@ -34,6 +34,18 @@
 
 ---
 
+## Screenshots
+
+### DSH Desktop Settings UI (Core-First Single Page · One-Click Fix · Snapshot Rollback)
+
+![DSH Desktop Settings Checkup Panel](./docs/assets/settings-ui.png)
+
+### Offline CLI Checkup & `bisect` Rescue (Auto-Redacted Paths)
+
+![Offline CLI Checkup and Bisect](./docs/assets/cli-checkup.png)
+
+---
+
 ## Explicit Non-Goals
 
 To stay lean, predictable, and conflict-free, `dsh-checkup` intentionally does **not**:

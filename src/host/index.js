@@ -37,6 +37,7 @@ export function isAuthorizedRequest(req, { requireWriteIntent = false } = {}) {
     try {
       const parsed = new URL(origin);
       const isLocalOrigin =
+        parsed.protocol === 'dsh-app:' ||
         parsed.hostname === 'localhost' ||
         parsed.hostname === '127.0.0.1' ||
         parsed.hostname === '[::1]';

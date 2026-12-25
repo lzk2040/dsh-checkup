@@ -18,6 +18,7 @@ All notable changes to `@lzk2040/dsh-checkup` will be documented in this file.
 - **Flexible Bisect CLI Argument Order**: `dsh-checkup bisect --profile <p> <action>` now resolves the subcommand cleanly regardless of whether flags appear before or after the action.
 - **UI Bundle Summary Clarity**: Displayed `thirdPartyPlugins` and total `enabledBundles` separately so official packages are not conflated with third-party counts.
 - **Cross-Platform Node 20 Test Runner**: Switched `npm test` to bare `node --test` so test discovery succeeds on Node 20 under Windows `cmd.exe` as well as Node 22 and Linux.
+- **DSH Desktop Live Compatibility**: Added required `inject: ['slots']` to the Cordis client export, allowed `dsh-app://` Electron origin in `isAuthorizedRequest`, fixed score ring `flexShrink: 0` in Settings UI, and added privacy-clean Settings UI & CLI screenshots to bilingual READMEs.
 
 ## [0.3.0] - 2026-12-24
 

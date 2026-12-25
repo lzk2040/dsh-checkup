@@ -29,10 +29,22 @@
   2. **冲突与劫持（25%）**：检测不同 scope 同名插件、`cordis.patch.yml` 重复 ID、同名 Agent 工具，以及含 DSH 原生 `webServer.register({ path })` 在内的重叠 HTTP 路由。
   3. **体积与 Token 税（20%）**：统计第三方插件磁盘占用 Top 排行、静态工具注册数量与常驻 Token 估算，揪出已装未启用的“吃灰”依赖。
   4. **兼容与环境残骸（20%）**：校验 `exports["./client"]` 与 `dsh.client` 一致性、检测断链 `link:` / 易失目录 `file:` 依赖、`cordis.patch.yml` 注释吞行，以及 `.bak-*` / `.parked` / `_tmp_*` 残骸堆积。
-* **离线 CLI 二分排错（`bisect`）**：专治静态扫描查不出的**白屏、启动死锁、双插件交互冲突**——写前自动打基线快照，自动保留官方包与自身，折半停用第三方插件，16 个插件最多 4 步锁定元凶；支持 `bisect reset --disable-culprit` 恢复其余全部插件并仅禁用元凶。
+* **离线 CLI 二分排错（`bisect`）**：专治静态扫描查不出的**白屏、启动死锁、双插件交互冲突**——写前自动打基线快照，自动保留官方包与自身，折半停用第三方插件，15 个插件最多 4 步锁定元凶；支持 `bisect reset --disable-culprit` 恢复其余全部插件并仅禁用元凶。
 * **写前强制快照 & 一键回滚**：所有修复与 `bisect` 动作均在写前自动备份至 `~/.dsh/checkup-snapshots/<profile>/`，支持随时一键还原。
 * **脱敏 Markdown 报告 & CI 退出码门禁**：一键复制已隐藏本机用户名、`$DSH_HOME` 与常见 API Key 的 GitHub Issue 报告；CLI 支持 `--fail-on critical|warning|info`（触发门禁返回退出码 `2`，且与 `-c` 维度筛选联动）。
 * **严格安全准入**：`/api/dsh-checkup/*` 仅接受本机回环同源请求，写接口额外强制校验 `X-DSH-Checkup-Intent: write` 防 CSRF 头。
+
+---
+
+## 实机预览
+
+### DSH Desktop 设置页体检中心（单页聚焦 · 一键修复 · 快照回滚）
+
+![DSH Desktop 设置页体检中心](./docs/assets/settings-ui.png)
+
+### 离线 CLI 体检与 `bisect` 故障二分（已自动脱敏本机路径）
+
+![离线 CLI 体检与 Bisect 急救](./docs/assets/cli-checkup.png)
 
 ---
 

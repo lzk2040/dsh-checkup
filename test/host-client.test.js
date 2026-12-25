@@ -31,6 +31,7 @@ function createMockRes() {
 
 test('Host 安全准入校验应拦截跨站、非回环与非法 Origin 请求', () => {
   assert.equal(isAuthorizedRequest({ socket: { remoteAddress: '127.0.0.1' }, headers: { origin: 'http://localhost:3000' } }).ok, true);
+  assert.equal(isAuthorizedRequest({ socket: { remoteAddress: '127.0.0.1' }, headers: { origin: 'dsh-app://app' } }).ok, true);
   assert.equal(isAuthorizedRequest({ socket: { remoteAddress: '::1' }, headers: {} }).ok, true);
   assert.equal(isAuthorizedRequest({ socket: { remoteAddress: '192.168.1.99' }, headers: {} }).ok, false);
   assert.equal(isAuthorizedRequest({ socket: { remoteAddress: '127.0.0.1' }, headers: { 'sec-fetch-site': 'cross-site' } }).ok, false);
@@ -112,6 +113,7 @@ test('Client 模块应符合 window.__ModuleLoader__.load 契约并注入 settin
   });
 
   assert.equal(typeof exported.apply, 'function');
+  assert.ok(Array.isArray(exported.inject) && exported.inject.includes('slots'), 'Client 插件必须声明 inject: ["slots"]');
 
   let injectedSlot = null;
   let registeredMeta = null;

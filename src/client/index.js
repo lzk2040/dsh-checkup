@@ -50,8 +50,9 @@ window.__ModuleLoader__.load({
       } catch {
         // 降级走 execCommand
       }
+      let ta = null;
       try {
-        const ta = document.createElement('textarea');
+        ta = document.createElement('textarea');
         ta.value = text;
         ta.setAttribute?.('readonly', '');
         if (ta.style) {
@@ -61,11 +62,15 @@ window.__ModuleLoader__.load({
         }
         document.body?.appendChild?.(ta);
         ta.select?.();
-        const ok = Boolean(document.execCommand?.('copy'));
-        document.body?.removeChild?.(ta);
-        return ok;
+        return Boolean(document.execCommand?.('copy'));
       } catch {
         return false;
+      } finally {
+        try {
+          if (ta) document.body?.removeChild?.(ta);
+        } catch {
+          // 忽略节点移除异常
+        }
       }
     }
 
@@ -203,6 +208,7 @@ window.__ModuleLoader__.load({
       const handleCopyBisectCmd = useCallback(async () => {
         const prof = selectedProfile || report?.profile || 'desktop';
         const cmd = `dsh-checkup bisect start --profile ${prof}`;
+        setError('');
         const copied = await copyText(cmd);
         if (copied) {
           setNotice(`已复制离线二分排错命令：${cmd}`);
@@ -444,6 +450,8 @@ window.__ModuleLoader__.load({
                     style: {
                       width: 68,
                       height: 68,
+                      minWidth: 68,
+                      flexShrink: 0,
                       borderRadius: '50%',
                       border: `4px solid ${scoreColor(report.scores.overall)}`,
                       display: 'flex',
@@ -622,7 +630,7 @@ window.__ModuleLoader__.load({
                       onClick: () => setShowTopBudget(!showTopBudget),
                       style: { ...btnStyle(false, false), padding: '3px 9px', fontSize: 12 },
                     },
-                    showTopBudget ? '收起 Top 5' : `展开 Top ${topDisk.length}`
+                    showTopBudget ? `收起 Top ${topDisk.length}` : `展开 Top ${topDisk.length}`
                   )
                 ),
                 showTopBudget &&
@@ -807,6 +815,7 @@ window.__ModuleLoader__.load({
 
     return {
       name: 'dsh-checkup-client',
+      inject: ['slots'],
       apply(ctx) {
         ctx.slots.inject('settings.section', () =>
           ctx.slots.register(

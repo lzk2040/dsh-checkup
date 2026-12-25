@@ -50,6 +50,8 @@
     "src",
     "cordis.patch.yml",
     "README.md",
+    "README.en.md",
+    "CHANGELOG.md",
     "package.json"
   ],
   "engines": {
