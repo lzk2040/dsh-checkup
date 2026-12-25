@@ -1,7 +1,8 @@
 {
   "name": "@lzk2040/dsh-checkup",
   "version": "0.4.0",
-  "description": "DeepSeek Harness (DSH) 一站式插件体检医生：安全审计、冲突检测、体积与 Token 税分析、环境残骸排查，支持设置页可视化面板与离线 CLI 急救。",
+  "description": "插件体检医生：安全审计、冲突检测、Token 税分析、快照修复与离线 bisect 排错（零依赖/零 Token 税）。Plugin doctor & offline CLI bisect for DeepSeek Harness.",
+  "icon": "./docs/assets/icon-180.png",
   "type": "module",
   "license": "MIT",
   "author": "lzk2040",
@@ -36,6 +37,7 @@
     "./client": "./src/client/index.js",
     "./cli": "./src/cli/index.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
+    "./icon": "./docs/assets/icon-180.png",
     "./package.json": "./package.json"
   },
   "dsh": {
