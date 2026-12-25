@@ -59,7 +59,7 @@
     "src",
     "cordis.patch.yml",
     "screenshots.json",
-    "docs/assets/icon-180.png",
+    "docs/assets",
     "README.md",
     "README.en.md",
     "CHANGELOG.md",
