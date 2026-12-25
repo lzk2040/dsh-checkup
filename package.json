@@ -67,7 +67,8 @@
     "package.json"
   ],
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=20.0.0",
+    "dsh": ">=0.2.1-rc.2 <0.3.0 || >=0.3.0-rc.1 <0.4.0-0"
   },
   "scripts": {
     "checkup": "node ./src/cli/index.js",
