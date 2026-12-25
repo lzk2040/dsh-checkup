@@ -70,25 +70,25 @@ dsh plugin --profile desktop add @lzk2040/dsh-checkup
 
 ### 2. 离线 CLI 急救与常用命令
 
-即便 DSH 被坏插件拖垮打不开，也可以在终端直接执行：
+即便 DSH 被坏插件拖垮打不开，也可以在任意终端直接通过 `npx` 执行（无需全局安装或克隆源码）：
 
 ```bash
 # 运行完整体检（自动识别主力 profile）
-node ./src/cli/index.js
+npx @lzk2040/dsh-checkup
 
 # 输出已脱敏的 Markdown 报告（直接粘贴到 GitHub Issue）
-node ./src/cli/index.js --profile desktop --markdown
+npx @lzk2040/dsh-checkup --profile desktop --markdown
 
 # CI / 安装后质量门禁（仅校验 security 维度，发现 critical 返回退出码 2）
-node ./src/cli/index.js --profile desktop -c security --fail-on critical
+npx @lzk2040/dsh-checkup --profile desktop -c security --fail-on critical
 
 # 预演并执行可逆修复（自动生成写前快照）
-node ./src/cli/index.js --profile desktop --fix archive-backups --dry-run
-node ./src/cli/index.js --profile desktop --fix archive-backups
+npx @lzk2040/dsh-checkup --profile desktop --fix archive-backups --dry-run
+npx @lzk2040/dsh-checkup --profile desktop --fix archive-backups
 
 # 查看历史快照并一键回滚
-node ./src/cli/index.js --profile desktop --list-snapshots
-node ./src/cli/index.js --profile desktop --rollback <snapshotId>
+npx @lzk2040/dsh-checkup --profile desktop --list-snapshots
+npx @lzk2040/dsh-checkup --profile desktop --rollback <snapshotId>
 ```
 
 ### 3. 离线二分排错（`bisect`）实战流程
@@ -97,19 +97,19 @@ node ./src/cli/index.js --profile desktop --rollback <snapshotId>
 
 ```bash
 # 1. 自动创建基线快照，并折半禁用第一批第三方插件
-node ./src/cli/index.js bisect start --profile desktop
+npx @lzk2040/dsh-checkup bisect start --profile desktop
 
 # 2. 重启 DSH 验证：
 #    - 恢复正常（问题消失）执行：
-node ./src/cli/index.js bisect good --profile desktop
+npx @lzk2040/dsh-checkup bisect good --profile desktop
 #    - 依然异常（问题复现）执行：
-node ./src/cli/index.js bisect bad --profile desktop
+npx @lzk2040/dsh-checkup bisect bad --profile desktop
 
 # 3. 随时查看进度与历史
-node ./src/cli/index.js bisect status --profile desktop
+npx @lzk2040/dsh-checkup bisect status --profile desktop
 
 # 4. 锁定元凶后一键收尾：恢复其余全部插件并仅禁用元凶（或去掉 --disable-culprit 全量恢复）
-node ./src/cli/index.js bisect reset --profile desktop --disable-culprit
+npx @lzk2040/dsh-checkup bisect reset --profile desktop --disable-culprit
 ```
 
 ---
@@ -117,6 +117,9 @@ node ./src/cli/index.js bisect reset --profile desktop --disable-culprit
 ## 开发与测试
 
 ```bash
+# 本地源码运行 CLI
+node ./src/cli/index.js --profile desktop
+
 # 运行全套单元测试（核心规则、脱敏报告、二分状态机、CLI 退出码、Host 安全路由、Client 契约与自我体检）
 npm test
 ```

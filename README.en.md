@@ -68,26 +68,28 @@ Restart DSH and open **Settings → 插件体检 (Plugin Checkup)**.
 
 ### Offline CLI Usage
 
+Even if a broken plugin prevents DSH from starting, run checkup or bisect directly from any terminal via `npx`:
+
 ```bash
 # Run full checkup
-node ./src/cli/index.js --profile desktop
+npx @lzk2040/dsh-checkup --profile desktop
 
 # Export privacy-redacted Markdown ready for GitHub Issues
-node ./src/cli/index.js --profile desktop --markdown
+npx @lzk2040/dsh-checkup --profile desktop --markdown
 
 # Scoped CI gate (exit code 2 if security has critical issues)
-node ./src/cli/index.js --profile desktop -c security --fail-on critical
+npx @lzk2040/dsh-checkup --profile desktop -c security --fail-on critical
 
 # Dry-run & apply reversible fix, then rollback if needed
-node ./src/cli/index.js --profile desktop --fix archive-backups --dry-run
-node ./src/cli/index.js --profile desktop --fix archive-backups
-node ./src/cli/index.js --profile desktop --rollback <snapshotId>
+npx @lzk2040/dsh-checkup --profile desktop --fix archive-backups --dry-run
+npx @lzk2040/dsh-checkup --profile desktop --fix archive-backups
+npx @lzk2040/dsh-checkup --profile desktop --rollback <snapshotId>
 
 # Binary-search runtime white-screen / crash culprit
-node ./src/cli/index.js bisect start --profile desktop
+npx @lzk2040/dsh-checkup bisect start --profile desktop
 # Restart DSH → run `bisect good` (issue gone) or `bisect bad` (issue persists)
-node ./src/cli/index.js bisect status --profile desktop
-node ./src/cli/index.js bisect reset --profile desktop --disable-culprit
+npx @lzk2040/dsh-checkup bisect status --profile desktop
+npx @lzk2040/dsh-checkup bisect reset --profile desktop --disable-culprit
 ```
 
 ---
@@ -95,6 +97,10 @@ node ./src/cli/index.js bisect reset --profile desktop --disable-culprit
 ## Development & Testing
 
 ```bash
+# Run CLI from local source
+node ./src/cli/index.js --profile desktop
+
+# Run full test suite
 npm test
 ```
 

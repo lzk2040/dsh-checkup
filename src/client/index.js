@@ -207,7 +207,7 @@ window.__ModuleLoader__.load({
 
       const handleCopyBisectCmd = useCallback(async () => {
         const prof = selectedProfile || report?.profile || 'desktop';
-        const cmd = `dsh-checkup bisect start --profile ${prof}`;
+        const cmd = `npx @lzk2040/dsh-checkup bisect start --profile ${prof}`;
         setError('');
         const copied = await copyText(cmd);
         if (copied) {
@@ -790,7 +790,7 @@ window.__ModuleLoader__.load({
                       fontFamily: 'monospace',
                     },
                   },
-                  `dsh-checkup bisect start --profile ${activeProfileLabel}`
+                  `npx @lzk2040/dsh-checkup bisect start --profile ${activeProfileLabel}`
                 )
               ),
               h(
