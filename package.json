@@ -12,7 +12,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/lzk2040/dsh-checkup.git"
+    "url": "git+https://github.com/lzk2040/dsh-checkup.git"
   },
   "publishConfig": {
     "access": "public"
@@ -29,7 +29,7 @@
   ],
   "main": "./src/host/index.js",
   "bin": {
-    "dsh-checkup": "./src/cli/index.js"
+    "dsh-checkup": "src/cli/index.js"
   },
   "exports": {
     ".": "./src/host/index.js",
