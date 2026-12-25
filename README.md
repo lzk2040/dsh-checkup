@@ -1,4 +1,4 @@
-# 🩺 `@lzk2040/dsh-checkup` — DSH 插件全面体检医生
+# 🩺 `@qingfeng155/dsh-checkup` — DSH 插件全面体检医生
 
 [中文文档](./README.md) · [English](./README.en.md)
 
@@ -63,7 +63,7 @@
 ### 1. 作为 DSH 插件安装（推荐）
 
 ```bash
-dsh plugin --profile desktop add @lzk2040/dsh-checkup
+dsh plugin --profile desktop add @qingfeng155/dsh-checkup
 ```
 
 重启 DSH 后，打开 **设置（Settings）→ 插件体检** 即可使用单页可视化面板（一键体检、复制脱敏报告、查看占用与 Token 税 Top 榜、一键修复与快照回滚）。
@@ -74,21 +74,21 @@ dsh plugin --profile desktop add @lzk2040/dsh-checkup
 
 ```bash
 # 运行完整体检（自动识别主力 profile）
-npx @lzk2040/dsh-checkup
+npx @qingfeng155/dsh-checkup
 
 # 输出已脱敏的 Markdown 报告（直接粘贴到 GitHub Issue）
-npx @lzk2040/dsh-checkup --profile desktop --markdown
+npx @qingfeng155/dsh-checkup --profile desktop --markdown
 
 # CI / 安装后质量门禁（仅校验 security 维度，发现 critical 返回退出码 2）
-npx @lzk2040/dsh-checkup --profile desktop -c security --fail-on critical
+npx @qingfeng155/dsh-checkup --profile desktop -c security --fail-on critical
 
 # 预演并执行可逆修复（自动生成写前快照）
-npx @lzk2040/dsh-checkup --profile desktop --fix archive-backups --dry-run
-npx @lzk2040/dsh-checkup --profile desktop --fix archive-backups
+npx @qingfeng155/dsh-checkup --profile desktop --fix archive-backups --dry-run
+npx @qingfeng155/dsh-checkup --profile desktop --fix archive-backups
 
 # 查看历史快照并一键回滚
-npx @lzk2040/dsh-checkup --profile desktop --list-snapshots
-npx @lzk2040/dsh-checkup --profile desktop --rollback <snapshotId>
+npx @qingfeng155/dsh-checkup --profile desktop --list-snapshots
+npx @qingfeng155/dsh-checkup --profile desktop --rollback <snapshotId>
 ```
 
 ### 3. 离线二分排错（`bisect`）实战流程
@@ -97,19 +97,19 @@ npx @lzk2040/dsh-checkup --profile desktop --rollback <snapshotId>
 
 ```bash
 # 1. 自动创建基线快照，并折半禁用第一批第三方插件
-npx @lzk2040/dsh-checkup bisect start --profile desktop
+npx @qingfeng155/dsh-checkup bisect start --profile desktop
 
 # 2. 重启 DSH 验证：
 #    - 恢复正常（问题消失）执行：
-npx @lzk2040/dsh-checkup bisect good --profile desktop
+npx @qingfeng155/dsh-checkup bisect good --profile desktop
 #    - 依然异常（问题复现）执行：
-npx @lzk2040/dsh-checkup bisect bad --profile desktop
+npx @qingfeng155/dsh-checkup bisect bad --profile desktop
 
 # 3. 随时查看进度与历史
-npx @lzk2040/dsh-checkup bisect status --profile desktop
+npx @qingfeng155/dsh-checkup bisect status --profile desktop
 
 # 4. 锁定元凶后一键收尾：恢复其余全部插件并仅禁用元凶（或去掉 --disable-culprit 全量恢复）
-npx @lzk2040/dsh-checkup bisect reset --profile desktop --disable-culprit
+npx @qingfeng155/dsh-checkup bisect reset --profile desktop --disable-culprit
 ```
 
 ---

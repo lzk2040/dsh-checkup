@@ -1,6 +1,6 @@
 /* global window, fetch, Blob, URL, document */
 window.__ModuleLoader__.load({
-  id: '@lzk2040/dsh-checkup',
+  id: '@qingfeng155/dsh-checkup',
   factory: (require) => {
     const React = require('react');
     const h = React.createElement;
@@ -207,7 +207,7 @@ window.__ModuleLoader__.load({
 
       const handleCopyBisectCmd = useCallback(async () => {
         const prof = selectedProfile || report?.profile || 'desktop';
-        const cmd = `npx @lzk2040/dsh-checkup bisect start --profile ${prof}`;
+        const cmd = `npx @qingfeng155/dsh-checkup bisect start --profile ${prof}`;
         setError('');
         const copied = await copyText(cmd);
         if (copied) {
@@ -790,7 +790,7 @@ window.__ModuleLoader__.load({
                       fontFamily: 'monospace',
                     },
                   },
-                  `npx @lzk2040/dsh-checkup bisect start --profile ${activeProfileLabel}`
+                  `npx @qingfeng155/dsh-checkup bisect start --profile ${activeProfileLabel}`
                 )
               ),
               h(

@@ -1,5 +1,5 @@
 {
-  "name": "@lzk2040/dsh-checkup",
+  "name": "@qingfeng155/dsh-checkup",
   "version": "0.4.0",
   "description": "插件体检医生：安全审计、冲突检测、Token 税分析、快照修复与离线 bisect 排错（零依赖/零 Token 税）。Plugin doctor & offline CLI bisect for DeepSeek Harness.",
   "icon": "./docs/assets/icon-180.png",

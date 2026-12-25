@@ -1,7 +1,7 @@
-# @lzk2040/dsh-checkup 的 bundle patch：将插件挂载到当前 profile。
+# @qingfeng155/dsh-checkup 的 bundle patch：将插件挂载到当前 profile。
 # 自身默认不向大模型注册任何 Agent 工具（零 Token 税）。
 - insert:
     - id: dsh-checkup
-      name: '@lzk2040/dsh-checkup'
+      name: '@qingfeng155/dsh-checkup'
       config:
         enabled: true

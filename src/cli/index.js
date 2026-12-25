@@ -192,7 +192,7 @@ function renderReport(report, categoryFilter) {
   const { scores, stats, summaries } = report;
   const c = scoreColor(scores.overall);
 
-  console.log(`\n${ANSI.bold}🩺 DSH 插件体检报告 (@lzk2040/dsh-checkup v${report.version})${ANSI.reset}`);
+  console.log(`\n${ANSI.bold}🩺 DSH 插件体检报告 (@qingfeng155/dsh-checkup v${report.version})${ANSI.reset}`);
   console.log(
     `${ANSI.gray}目录: ${report.dshHome}  |  Profile: ${report.profile} (可用: ${report.availableProfiles.join(', ')})  |  耗时: ${report.durationMs}ms${ANSI.reset}`
   );

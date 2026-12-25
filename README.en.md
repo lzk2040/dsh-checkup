@@ -1,4 +1,4 @@
-# 🩺 `@lzk2040/dsh-checkup` — Plugin Doctor & Bisect Tool for DeepSeek Harness
+# 🩺 `@qingfeng155/dsh-checkup` — Plugin Doctor & Bisect Tool for DeepSeek Harness
 
 [中文文档](./README.md) · [English](./README.en.md)
 
@@ -27,7 +27,7 @@
   2. **Conflicts (25%)**: Cross-scope duplicate packages, duplicate `cordis.patch.yml` IDs, colliding Agent tool names, and overlapping HTTP routes (including DSH-native `webServer.register({ path })`).
   3. **Budget & Token Tax (20%)**: Top disk-heavy third-party plugins, static tool counts & estimated per-turn token tax, and installed-but-disabled idle dependencies.
   4. **Hygiene (20%)**: `exports["./client"]` vs `dsh.client` mismatch, broken `link:` / volatile `file:` dependencies, swallowed YAML newlines in `cordis.patch.yml`, and `.bak-*` / `.parked` / `_tmp_*` residue buildup.
-* **Offline CLI Bisect (`bisect`)**: Isolates runtime-only faults (blank screen, startup crash, pairwise plugin conflicts) in $\lceil \log_2(N+1) \rceil$ steps while keeping official `@deepseek-ai/*` packages and `@lzk2040/dsh-checkup` enabled, backed by an automatic baseline snapshot.
+* **Offline CLI Bisect (`bisect`)**: Isolates runtime-only faults (blank screen, startup crash, pairwise plugin conflicts) in $\lceil \log_2(N+1) \rceil$ steps while keeping official `@deepseek-ai/*` packages and `@qingfeng155/dsh-checkup` enabled, backed by an automatic baseline snapshot.
 * **Snapshot-Backed Reversible Fixes**: Every write action creates an immutable snapshot under `~/.dsh/checkup-snapshots/<profile>/` with one-click rollback.
 * **Privacy-Safe Markdown Export & CI Gate**: One-click redacted Markdown report (masks OS usernames, `$DSH_HOME`, `~`, and common API tokens) in Settings UI and CLI `--markdown`, plus `--fail-on critical|warning|info` (exit code `2`, scoped when `-c` is passed).
 * **Strict Local Security**: `/api/dsh-checkup/*` accepts loopback same-origin requests only; `POST` write endpoints additionally enforce the `X-DSH-Checkup-Intent: write` anti-CSRF header.
@@ -61,7 +61,7 @@ To stay lean, predictable, and conflict-free, `dsh-checkup` intentionally does *
 ### Install as a DSH Plugin
 
 ```bash
-dsh plugin --profile desktop add @lzk2040/dsh-checkup
+dsh plugin --profile desktop add @qingfeng155/dsh-checkup
 ```
 
 Restart DSH and open **Settings → 插件体检 (Plugin Checkup)**.
@@ -72,24 +72,24 @@ Even if a broken plugin prevents DSH from starting, run checkup or bisect direct
 
 ```bash
 # Run full checkup
-npx @lzk2040/dsh-checkup --profile desktop
+npx @qingfeng155/dsh-checkup --profile desktop
 
 # Export privacy-redacted Markdown ready for GitHub Issues
-npx @lzk2040/dsh-checkup --profile desktop --markdown
+npx @qingfeng155/dsh-checkup --profile desktop --markdown
 
 # Scoped CI gate (exit code 2 if security has critical issues)
-npx @lzk2040/dsh-checkup --profile desktop -c security --fail-on critical
+npx @qingfeng155/dsh-checkup --profile desktop -c security --fail-on critical
 
 # Dry-run & apply reversible fix, then rollback if needed
-npx @lzk2040/dsh-checkup --profile desktop --fix archive-backups --dry-run
-npx @lzk2040/dsh-checkup --profile desktop --fix archive-backups
-npx @lzk2040/dsh-checkup --profile desktop --rollback <snapshotId>
+npx @qingfeng155/dsh-checkup --profile desktop --fix archive-backups --dry-run
+npx @qingfeng155/dsh-checkup --profile desktop --fix archive-backups
+npx @qingfeng155/dsh-checkup --profile desktop --rollback <snapshotId>
 
 # Binary-search runtime white-screen / crash culprit
-npx @lzk2040/dsh-checkup bisect start --profile desktop
+npx @qingfeng155/dsh-checkup bisect start --profile desktop
 # Restart DSH → run `bisect good` (issue gone) or `bisect bad` (issue persists)
-npx @lzk2040/dsh-checkup bisect status --profile desktop
-npx @lzk2040/dsh-checkup bisect reset --profile desktop --disable-culprit
+npx @qingfeng155/dsh-checkup bisect status --profile desktop
+npx @qingfeng155/dsh-checkup bisect reset --profile desktop --disable-culprit
 ```
 
 ---

@@ -54,7 +54,7 @@ function driveBisectToEnd(root, isBrokenFn) {
     const active = readBundles(path.join(root, 'profiles', 'desktop'));
     // 官方包与 dsh-checkup 本身必须在每一步都保持启用
     assert.ok(active.includes('@deepseek-ai/dsh-core'), '官方核心包应始终保持启用');
-    assert.ok(active.includes('@lzk2040/dsh-checkup'), 'dsh-checkup 自身应始终保持启用');
+    assert.ok(active.includes('@qingfeng155/dsh-checkup'), 'dsh-checkup 自身应始终保持启用');
     const verdict = isBrokenFn(active) ? 'bad' : 'good';
     state = bisectMark({ dshHome: root, profile: 'desktop', verdict });
   }
@@ -64,7 +64,7 @@ function driveBisectToEnd(root, isBrokenFn) {
 test('bisect 应在 4 步内精准定位 8 个第三方插件中的任意单个元凶，并支持 reset --disable-culprit', () => {
   const baseBundles = [
     '@deepseek-ai/dsh-core',
-    '@lzk2040/dsh-checkup',
+    '@qingfeng155/dsh-checkup',
     'dsh-p1',
     'dsh-p2',
     'dsh-p3',
@@ -110,7 +110,7 @@ test('bisect 应在 4 步内精准定位 8 个第三方插件中的任意单个�
 test('bisect 应正确定位双插件交互冲突（保留 cleared 启用）并识别核心故障为 inconclusive', () => {
   const baseBundles = [
     '@deepseek-ai/dsh-core',
-    '@lzk2040/dsh-checkup',
+    '@qingfeng155/dsh-checkup',
     'dsh-p1',
     'dsh-p2',
     'dsh-p3',
@@ -151,7 +151,7 @@ test('bisect 应正确定位双插件交互冲突（保留 cleared 启用）并�
 
 test('bisect 应妥善处理 0/1 个候选插件、重复项、--exclude 与防误覆盖守卫', () => {
   // 0 候选插件应抛出清晰错误
-  const zeroFixture = createBisectFixture(['@deepseek-ai/dsh-core', '@lzk2040/dsh-checkup']);
+  const zeroFixture = createBisectFixture(['@deepseek-ai/dsh-core', '@qingfeng155/dsh-checkup']);
   try {
     assert.throws(
       () => bisectStart({ dshHome: zeroFixture.root, profile: 'desktop' }),

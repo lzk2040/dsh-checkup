@@ -10,7 +10,7 @@ import {
 import { applyFix } from './fixer.js';
 import { createSnapshot, getSnapshotsDir, rollbackSnapshot } from './snapshot.js';
 
-const SELF_PLUGIN_NAME = '@lzk2040/dsh-checkup';
+const SELF_PLUGIN_NAME = '@qingfeng155/dsh-checkup';
 
 /**
  * 获取目标 profile 的 bisect 状态文件路径

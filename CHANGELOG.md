@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to `@lzk2040/dsh-checkup` will be documented in this file.
+All notable changes to `@qingfeng155/dsh-checkup` will be documented in this file.
 
 ## [0.4.0] - 2026-12-24
 

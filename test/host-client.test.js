@@ -331,7 +331,7 @@ test('collectRuntimeProbe 应只读计算运行时工具预估常驻 Token，且
   }
 });
 
-test('自我体检（Dogfooding）：@lzk2040/dsh-checkup 自身必须 0 安全警告、0 清单异常', () => {
+test('自我体检（Dogfooding）：@qingfeng155/dsh-checkup 自身必须 0 安全警告、0 清单异常', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
   const selfCtx = {
     profileName: 'self',
