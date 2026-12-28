@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatMarkdownReport, redactText } from '../src/core/index.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { formatMarkdownReport, formatShareSummary, redactText } from '../src/core/index.js';
 
 test('redactText 应精准脱敏 Windows/POSIX 路径、大小写混合驱动器盘符、用户名与常见密钥', () => {
   const raw = [
@@ -120,4 +122,46 @@ test('formatMarkdownReport 应生成带折叠块与脱敏证据的 GitHub Issue 
   assert.equal(mdConflict.includes('SEC-PLAIN-SECRET-L3'), false);
   assert.equal(mdConflict.includes('配置文件疑似存在明文密钥'), false);
   assert.equal(mdConflict.includes('<details open>'), false, '筛选结果无严重问题时不应默认展开');
+});
+
+test('formatShareSummary 与 formatMarkdownReport 兜底版本号应动态读取 package.json 且输出脱敏短摘要', () => {
+  const pkg = JSON.parse(
+    fs.readFileSync(path.resolve(import.meta.dirname, '..', 'package.json'), 'utf8')
+  );
+  const minimalReport = {
+    dshHome: 'C:\\Users\\Alice\\.dsh',
+    profile: 'desktop',
+    stats: { thirdPartyPlugins: 8, enabledBundles: 12 },
+    scores: {
+      overall: 88,
+      grade: 'B',
+      categoryScores: { security: 90, conflict: 100, budget: 80, hygiene: 85 },
+      counts: { critical: 0, warning: 2, info: 3 },
+    },
+    summaries: {
+      budget: { totalDiskBytes: 24 * 1024 * 1024, totalEstimatedTokens: 1100, topDiskPlugins: [] },
+    },
+    diff: {
+      unchanged: false,
+      overallDelta: 6,
+      addedCount: 0,
+      resolvedCount: 1,
+      diskBytesDelta: -2 * 1024 * 1024,
+    },
+    issues: [],
+  };
+
+  // report.version 省略时，应兜底使用当前 package.json 版本号而非硬编码旧版本
+  const md = formatMarkdownReport(minimalReport, { redact: true, homedir: 'C:\\Users\\Alice' });
+  assert.ok(md.includes(`v${pkg.version}_`), `应动态兜底到 v${pkg.version}，实际:\n${md}`);
+  assert.ok(md.includes('**Delta vs Last Scan:**'), '存在非空 diff 时 Markdown 报告应展示变化行');
+  assert.ok(md.includes('Score `+6`'));
+
+  const share = formatShareSummary(minimalReport, { redact: true, homedir: 'C:\\Users\\Alice' });
+  const nonEmptyLines = share.trim().split('\n');
+  assert.equal(nonEmptyLines.length, 4, '晒分短摘要应保持精炼的 4 行');
+  assert.ok(share.includes('88 / 100'));
+  assert.ok(share.includes('较上次 +6 分'));
+  assert.ok(share.includes('https://github.com/lzk2040/dsh-checkup'));
+  assert.equal(share.includes('Alice'), false, '晒分摘要不得泄露用户名或路径');
 });

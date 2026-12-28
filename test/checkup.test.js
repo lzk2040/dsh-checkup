@@ -237,3 +237,43 @@ test('conflict 检测不应跨越 webServer.register 对象右花括号误匹配
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('runCheckup 应记录历史并在后续体检中准确计算分数、新增与已解决问题差值', () => {
+  const mockHome = createMockDshHome();
+  try {
+    // 第 1 次体检：无历史基线 -> diff 应为 null
+    const first = runCheckup({ dshHome: mockHome, profile: 'desktop' });
+    assert.equal(first.diff, null);
+
+    // 第 2 次原样体检 -> diff 应存在且 unchanged === true
+    const second = runCheckup({ dshHome: mockHome, profile: 'desktop' });
+    assert.ok(second.diff);
+    assert.equal(second.diff.unchanged, true);
+    assert.equal(second.diff.overallDelta, 0);
+
+    // 清理全部 .bak 残骸文件，消除 HYG-BACKUP-RESIDUES 问题
+    const profileDir = path.join(mockHome, 'profiles', 'desktop');
+    for (const f of fs.readdirSync(profileDir)) {
+      if (f.includes('.bak-')) fs.rmSync(path.join(profileDir, f));
+    }
+
+    // 使用 saveHistory: false 预查一次 -> 应看到分数上升且 HYG-BACKUP-RESIDUES 已解决，且不覆盖历史基线
+    const thirdNoSave = runCheckup({ dshHome: mockHome, profile: 'desktop', saveHistory: false });
+    assert.ok(thirdNoSave.diff);
+    assert.equal(thirdNoSave.diff.unchanged, false);
+    assert.ok(thirdNoSave.diff.overallDelta > 0, '消除残骸后综合分应上升');
+    assert.ok(thirdNoSave.diff.categoryDeltas.hygiene > 0, 'hygiene 维度分应上升');
+    assert.ok(thirdNoSave.diff.resolvedIssueIds.includes('HYG-BACKUP-RESIDUES'));
+
+    // 再次保存式体检 -> 由于上一步 saveHistory: false 未覆盖基线，本轮仍应看到同样的正向差值
+    const fourthSave = runCheckup({ dshHome: mockHome, profile: 'desktop' });
+    assert.equal(fourthSave.diff.overallDelta, thirdNoSave.diff.overallDelta);
+    assert.ok(fourthSave.diff.resolvedIssueIds.includes('HYG-BACKUP-RESIDUES'));
+
+    // 第 5 次体检 -> 基线已更新，回到 unchanged
+    const fifth = runCheckup({ dshHome: mockHome, profile: 'desktop' });
+    assert.equal(fifth.diff.unchanged, true);
+  } finally {
+    fs.rmSync(mockHome, { recursive: true, force: true });
+  }
+});

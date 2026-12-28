@@ -4,7 +4,13 @@ export { computeScores } from './scorer.js';
 export { formatBytes } from './rules/budget.js';
 export { createSnapshot, listSnapshots, rollbackSnapshot, getSnapshotsDir } from './snapshot.js';
 export { applyFix, SUPPORTED_FIX_ACTIONS } from './fixer.js';
-export { redactText, formatMarkdownReport } from './markdown-report.js';
+export { redactText, formatMarkdownReport, formatShareSummary } from './markdown-report.js';
+export {
+  getHistoryPath,
+  readLastCheckup,
+  saveLastCheckup,
+  computeCheckupDiff,
+} from './history.js';
 export {
   bisectStart,
   bisectMark,

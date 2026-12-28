@@ -1,6 +1,7 @@
 import {
   applyFix,
   formatMarkdownReport,
+  formatShareSummary,
   listProfiles,
   listSnapshots,
   resolveDshHome,
@@ -143,10 +144,18 @@ export async function handleCheckupRequest(ctx, req, res) {
       if (subPath === '/markdown') {
         const requestedProfile = url.searchParams.get('profile') || undefined;
         const category = url.searchParams.get('category') || undefined;
-        const report = runCheckup({ dshHome, profile: requestedProfile });
+        const report = runCheckup({ dshHome, profile: requestedProfile, saveHistory: false });
         report.runtime = collectRuntimeProbe(ctx);
         const markdown = formatMarkdownReport(report, { redact: true, category });
         return sendJson(res, 200, { ok: true, markdown });
+      }
+
+      if (subPath === '/share') {
+        const requestedProfile = url.searchParams.get('profile') || undefined;
+        const report = runCheckup({ dshHome, profile: requestedProfile, saveHistory: false });
+        report.runtime = collectRuntimeProbe(ctx);
+        const summary = formatShareSummary(report, { redact: true });
+        return sendJson(res, 200, { ok: true, summary });
       }
 
       if (subPath === '/snapshots') {

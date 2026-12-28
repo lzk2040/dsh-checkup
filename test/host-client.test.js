@@ -145,6 +145,10 @@ test('Client 模块应符合 window.__ModuleLoader__.load 契约并注入 settin
     '不应把包含官方包的 enabledBundles 嵌套写成第三方插件启用数'
   );
   assert.ok(clientCode.includes('已启用 Bundles:'), '应独立展示已启用 Bundles 总数');
+  assert.ok(clientCode.includes('复制晒分摘要'), 'Client 应提供一键复制晒分摘要按钮');
+  assert.ok(clientCode.includes('反馈误报 / 提建议'), 'Client 底部栏应提供反馈入口');
+  assert.ok(clientCode.includes('GitHub ★'), 'Client 底部栏应提供 GitHub 仓库入口');
+  assert.ok(clientCode.includes('addedIssueIds'), 'Client 应对新增问题打上新增标签');
 });
 
 test('Client 复制脱敏报告在 Clipboard API 受限时应降级为 textarea + execCommand 无报错完成', async () => {
@@ -324,6 +328,25 @@ test('collectRuntimeProbe 应只读计算运行时工具预估常驻 Token，且
     assert.ok(payload.markdown.includes('## 🩺 DSH Checkup Report (`desktop`)'));
     assert.ok(payload.markdown.includes('Runtime Tools `1`'));
     assert.equal(payload.markdown.includes(tmpHome), false, 'Host /markdown 不应泄露本机绝对路径');
+
+    // 本机回环请求 /share 应返回 200 与 4 行脱敏短摘要
+    const resShare = createMockRes();
+    await handleCheckupRequest(
+      {},
+      {
+        method: 'GET',
+        url: `${ROUTE_PREFIX}/share?profile=desktop`,
+        socket: { remoteAddress: '127.0.0.1' },
+        headers: {},
+      },
+      resShare
+    );
+    assert.equal(resShare.statusCode, 200);
+    const sharePayload = resShare.json();
+    assert.equal(sharePayload.ok, true);
+    assert.ok(sharePayload.summary.includes('🩺 DSH 插件体检（desktop）'));
+    assert.ok(sharePayload.summary.includes('https://github.com/lzk2040/dsh-checkup'));
+    assert.equal(sharePayload.summary.includes(tmpHome), false, 'Host /share 不应泄露本机路径');
   } finally {
     if (prevHome === undefined) delete process.env.DSH_HOME;
     else process.env.DSH_HOME = prevHome;

@@ -2,6 +2,16 @@
 
 All notable changes to `@qingfeng155/dsh-checkup` will be documented in this file.
 
+## [0.4.2] - 2026-12-28
+
+### Added
+- **Last-Scan Diff Comparison (`src/core/history.js`)**: Automatically persists a compact, path-free checkup summary per profile under `~/.dsh/checkup-history/<profile>.json` and computes structured deltas on subsequent scans (`overallDelta`, per-category `categoryDeltas`, `addedIssues`, `resolvedIssueIds`, `diskBytesDelta`, and `estimatedTokensDelta`). Displayed in Settings UI (score delta pill, per-category delta badges, and `新增` tags on newly introduced issues), CLI output, and Markdown reports; supports `--no-history` / `saveHistory: false`.
+- **4-Line Shareable Summary (`formatShareSummary`)**: Added compact redacted score summary for chat/community sharing via Settings UI（「复制晒分摘要」）, CLI `--share`, and Host `GET /api/dsh-checkup/share`.
+- **Minimal Settings UI Footer**: Added a subtle single-line footer with current version, false-positive/feedback link, and GitHub repository link.
+
+### Fixed
+- **Dynamic Fallback Version in Markdown Reports**: Replaced the residual hardcoded `'0.4.0'` fallback in `src/core/markdown-report.js` with dynamic `package.json` version resolution.
+
 ## [0.4.1] - 2026-12-28
 
 ### Changed

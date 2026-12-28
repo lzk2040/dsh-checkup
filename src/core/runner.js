@@ -10,6 +10,7 @@ import { runConflictAudit } from './rules/conflict.js';
 import { runBudgetAudit } from './rules/budget.js';
 import { runHygieneAudit } from './rules/hygiene.js';
 import { computeScores } from './scorer.js';
+import { computeCheckupDiff, readLastCheckup, saveLastCheckup } from './history.js';
 
 const SEVERITY_ORDER = { critical: 0, warning: 1, info: 2 };
 
@@ -58,7 +59,7 @@ export function runCheckup(options = {}) {
 
   const scores = computeScores(issues);
 
-  return {
+  const report = {
     version: PKG_VERSION,
     timestamp: new Date().toISOString(),
     durationMs: Date.now() - startedAt,
@@ -79,4 +80,13 @@ export function runCheckup(options = {}) {
     },
     issues,
   };
+
+  const previous = readLastCheckup(dshHome, profileName);
+  report.diff = computeCheckupDiff(previous, report);
+
+  if (options.saveHistory !== false) {
+    saveLastCheckup(dshHome, profileName, report);
+  }
+
+  return report;
 }

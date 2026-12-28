@@ -7,6 +7,8 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useCallback, useMemo } = React;
 
     const API_BASE = '/api/dsh-checkup';
+    const REPO_URL = 'https://github.com/lzk2040/dsh-checkup';
+    const ISSUES_URL = `${REPO_URL}/issues`;
     const WRITE_HEADERS = {
       'Content-Type': 'application/json',
       'X-DSH-Checkup-Intent': 'write',
@@ -205,6 +207,33 @@ window.__ModuleLoader__.load({
         }
       }, [busyAction, selectedProfile, report]);
 
+      const handleCopyShareSummary = useCallback(async () => {
+        if (!report) return;
+        setError('');
+        setNotice('');
+        const scores = report.scores || {};
+        const cats = scores.categoryScores || {};
+        const counts = scores.counts || {};
+        const budget = report.summaries?.budget || {};
+        const diff = report.diff;
+        let deltaSuffix = '';
+        if (diff && typeof diff.overallDelta === 'number' && diff.overallDelta !== 0) {
+          deltaSuffix = `，较上次 ${diff.overallDelta > 0 ? `+${diff.overallDelta}` : diff.overallDelta} 分`;
+        }
+        const summaryText = [
+          `🩺 DSH 插件体检（${report.profile || 'default'}）：${scores.overall ?? 0} / 100（评级 ${scores.grade || 'D'}${deltaSuffix}）`,
+          `安全 ${cats.security ?? 0} · 冲突 ${cats.conflict ?? 0} · 体积 ${cats.budget ?? 0} · 残骸 ${cats.hygiene ?? 0} | 严重 ${counts.critical ?? 0} · 警告 ${counts.warning ?? 0} · 提示 ${counts.info ?? 0}`,
+          `第三方插件 ${report.stats?.thirdPartyPlugins ?? 0} 个 · 磁盘 ${formatBytes(budget.totalDiskBytes || 0)} · 预估常驻 ~${budget.totalEstimatedTokens || 0} Tokens/轮`,
+          `体检工具：@qingfeng155/dsh-checkup (${REPO_URL})`,
+        ].join('\n');
+        const copied = await copyText(summaryText);
+        if (copied) {
+          setNotice('已复制 4 行群聊晒分短摘要（已脱敏，不含本机路径）');
+        } else {
+          setError('当前环境禁止写入剪贴板，请使用 CLI：dsh-checkup --share');
+        }
+      }, [report]);
+
       const handleCopyBisectCmd = useCallback(async () => {
         const prof = selectedProfile || report?.profile || 'desktop';
         const cmd = `npx @qingfeng155/dsh-checkup bisect start --profile ${prof}`;
@@ -228,6 +257,11 @@ window.__ModuleLoader__.load({
 
       const fixableCount = useMemo(
         () => (report?.issues || []).filter((i) => Boolean(i.fixAction)).length,
+        [report]
+      );
+
+      const addedIssueIds = useMemo(
+        () => new Set((report?.diff?.addedIssues || []).map((i) => i.id)),
         [report]
       );
 
@@ -489,6 +523,49 @@ window.__ModuleLoader__.load({
                           },
                         },
                         `${fixableCount} 项可一键安全修复（写前快照）`
+                      ),
+                    report.diff &&
+                      !report.diff.unchanged &&
+                      h(
+                        'span',
+                        {
+                          style: {
+                            padding: '2px 8px',
+                            borderRadius: 999,
+                            fontSize: 11,
+                            fontWeight: 600,
+                            border:
+                              report.diff.overallDelta > 0
+                                ? '1px solid rgba(22,163,74,0.45)'
+                                : report.diff.overallDelta < 0
+                                  ? '1px solid rgba(239,68,68,0.45)'
+                                  : '1px solid rgba(14,165,233,0.45)',
+                            color:
+                              report.diff.overallDelta > 0
+                                ? '#16a34a'
+                                : report.diff.overallDelta < 0
+                                  ? '#ef4444'
+                                  : '#0ea5e9',
+                            background:
+                              report.diff.overallDelta > 0
+                                ? 'rgba(22,163,74,0.08)'
+                                : report.diff.overallDelta < 0
+                                  ? 'rgba(239,68,68,0.08)'
+                                  : 'rgba(14,165,233,0.08)',
+                          },
+                        },
+                        [
+                          report.diff.overallDelta !== 0
+                            ? `较上次 ${report.diff.overallDelta > 0 ? `+${report.diff.overallDelta}` : report.diff.overallDelta} 分`
+                            : '较上次有变化',
+                          report.diff.addedCount > 0 ? `新增 ${report.diff.addedCount} 项` : null,
+                          report.diff.resolvedCount > 0 ? `已解决 ${report.diff.resolvedCount} 项` : null,
+                          Math.abs(report.diff.diskBytesDelta || 0) >= 10240
+                            ? `体积 ${report.diff.diskBytesDelta > 0 ? '+' : '-'}${formatBytes(Math.abs(report.diff.diskBytesDelta))}`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')
                       )
                   ),
                   h(
@@ -501,6 +578,24 @@ window.__ModuleLoader__.load({
                       h('span', null, `运行时工具: ${report.runtime.registeredToolsCount}`),
                     report.runtime &&
                       h('span', null, `Node ${report.runtime.nodeVersion} · RSS ${report.runtime.memoryMb?.rss} MB`),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        onClick: handleCopyShareSummary,
+                        style: {
+                          background: 'transparent',
+                          border: 'none',
+                          padding: 0,
+                          color: '#2563eb',
+                          textDecoration: 'underline',
+                          cursor: 'pointer',
+                          fontSize: 12,
+                          fontWeight: 500,
+                        },
+                      },
+                      '复制晒分摘要'
+                    ),
                     h(
                       'button',
                       {
@@ -560,6 +655,7 @@ window.__ModuleLoader__.load({
               },
               CAT_META.map((cat) => {
                 const val = report.scores.categoryScores[cat.key];
+                const catDelta = report.diff?.categoryDeltas?.[cat.key] || 0;
                 const active = catFilter === cat.key;
                 return h(
                   'div',
@@ -577,7 +673,23 @@ window.__ModuleLoader__.load({
                     'div',
                     { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' } },
                     h('span', { style: { fontSize: 13, fontWeight: 600 } }, cat.label),
-                    h('span', { style: { fontSize: 18, fontWeight: 700, color: scoreColor(val) } }, `${val}`)
+                    h(
+                      'div',
+                      { style: { display: 'flex', alignItems: 'baseline', gap: 5 } },
+                      catDelta !== 0 &&
+                        h(
+                          'span',
+                          {
+                            style: {
+                              fontSize: 11,
+                              fontWeight: 600,
+                              color: catDelta > 0 ? '#16a34a' : '#ef4444',
+                            },
+                          },
+                          catDelta > 0 ? `+${catDelta}` : `${catDelta}`
+                        ),
+                      h('span', { style: { fontSize: 18, fontWeight: 700, color: scoreColor(val) } }, `${val}`)
+                    )
                   ),
                   h(
                     'div',
@@ -727,6 +839,22 @@ window.__ModuleLoader__.load({
                           },
                           st.label
                         ),
+                        addedIssueIds.has(issue.id) &&
+                          h(
+                            'span',
+                            {
+                              style: {
+                                padding: '1px 6px',
+                                borderRadius: 4,
+                                fontSize: 10,
+                                fontWeight: 600,
+                                border: '1px solid rgba(245,158,11,0.5)',
+                                background: 'rgba(245,158,11,0.12)',
+                                color: '#d97706',
+                              },
+                            },
+                            '新增'
+                          ),
                         h('span', { style: { fontSize: 14, fontWeight: 600 } }, issue.title),
                         h('span', { style: { fontSize: 12, opacity: 0.65 } }, `· ${issue.plugin}`)
                       ),
@@ -807,6 +935,50 @@ window.__ModuleLoader__.load({
                   },
                 },
                 '复制命令'
+              )
+            ),
+
+            // 极克制底部栏：版本号 + 反馈误报 / GitHub Star 入口
+            h(
+              'div',
+              {
+                style: {
+                  marginTop: 12,
+                  paddingTop: 10,
+                  borderTop: '1px solid var(--border-color, rgba(128,128,128,0.16))',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 8,
+                  fontSize: 11,
+                  opacity: 0.72,
+                },
+              },
+              h('span', null, `dsh-checkup v${report.version || ''} · MIT 开源 · 零第三方依赖`),
+              h(
+                'div',
+                { style: { display: 'flex', alignItems: 'center', gap: 12 } },
+                h(
+                  'a',
+                  {
+                    href: ISSUES_URL,
+                    target: '_blank',
+                    rel: 'noopener noreferrer',
+                    style: { color: 'inherit', textDecoration: 'underline' },
+                  },
+                  '反馈误报 / 提建议'
+                ),
+                h(
+                  'a',
+                  {
+                    href: REPO_URL,
+                    target: '_blank',
+                    rel: 'noopener noreferrer',
+                    style: { color: 'inherit', textDecoration: 'underline', fontWeight: 600 },
+                  },
+                  'GitHub ★'
+                )
               )
             )
           )

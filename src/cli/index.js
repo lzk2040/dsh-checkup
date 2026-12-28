@@ -7,6 +7,7 @@ import {
   bisectStatus,
   formatBytes,
   formatMarkdownReport,
+  formatShareSummary,
   listSnapshots,
   resolveDshHome,
   rollbackSnapshot,
@@ -43,6 +44,8 @@ function parseArgs(argv) {
   const opts = {
     json: false,
     markdown: false,
+    share: false,
+    noHistory: false,
     help: false,
     dryRun: false,
     listSnapshots: false,
@@ -55,6 +58,8 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === '--json') opts.json = true;
     else if (arg === '--markdown') opts.markdown = true;
+    else if (arg === '--share') opts.share = true;
+    else if (arg === '--no-history') opts.noHistory = true;
     else if (arg === '--dry-run') opts.dryRun = true;
     else if (arg === '--list-snapshots') opts.listSnapshots = true;
     else if (arg === '--disable-culprit') opts.disableCulprit = true;
@@ -109,6 +114,8 @@ function printHelp() {
   -c, --category <name>    仅显示指定维度 (security|conflict|budget|hygiene)
   --json                   以 JSON 格式输出结构化结果
   --markdown               输出已脱敏的 Markdown 报告（可直接粘贴至 GitHub Issue）
+  --share                  输出适合群聊/社区晒分的 4 行脱敏短摘要
+  --no-history             本次体检不写入历史记录（仍读取上次记录做对比）
   --fail-on <level>        CI 质量门禁：达到指定级别 (critical|warning|info) 时返回退出码 2
 
 离线二分排错（专治白屏/运行时冲突，自动写前快照）:
@@ -207,6 +214,28 @@ function renderReport(report, categoryFilter) {
   console.log(
     `插件概览  : 依赖总数 ${stats.totalDependencies}（第三方 ${stats.thirdPartyPlugins}），已启用 Bundles ${stats.enabledBundles}，第三方体积 ${formatBytes(summaries.budget.totalDiskBytes)}`
   );
+  if (report.diff) {
+    const d = report.diff;
+    if (d.unchanged) {
+      console.log(`较上次体检: ${ANSI.gray}无变化（与上次结果一致）${ANSI.reset}`);
+    } else {
+      const parts = [];
+      if (d.overallDelta !== 0) {
+        const dc = d.overallDelta > 0 ? ANSI.green : ANSI.red;
+        parts.push(`${dc}分数 ${d.overallDelta > 0 ? `+${d.overallDelta}` : d.overallDelta}${ANSI.reset}`);
+      }
+      if (d.addedCount > 0) parts.push(`${ANSI.yellow}新增 ${d.addedCount} 项问题${ANSI.reset}`);
+      if (d.resolvedCount > 0) parts.push(`${ANSI.green}已解决 ${d.resolvedCount} 项${ANSI.reset}`);
+      if (Math.abs(d.diskBytesDelta || 0) >= 1024) {
+        const sign = d.diskBytesDelta > 0 ? '+' : '-';
+        parts.push(`体积 ${sign}${formatBytes(Math.abs(d.diskBytesDelta))}`);
+      }
+      if (d.estimatedTokensDelta) {
+        parts.push(`Token ${d.estimatedTokensDelta > 0 ? `+${d.estimatedTokensDelta}` : d.estimatedTokensDelta}`);
+      }
+      console.log(`较上次体检: ${parts.join(' · ')}`);
+    }
+  }
   console.log('');
 
   console.log(`${ANSI.bold}四维得分:${ANSI.reset}`);
@@ -376,8 +405,14 @@ function main() {
       return;
     }
 
-    const report = runCheckup({ dshHome, profile: opts.profile });
-    if (opts.markdown) {
+    const report = runCheckup({
+      dshHome,
+      profile: opts.profile,
+      saveHistory: !opts.noHistory,
+    });
+    if (opts.share) {
+      process.stdout.write(formatShareSummary(report, { redact: true }));
+    } else if (opts.markdown) {
       process.stdout.write(formatMarkdownReport(report, { redact: true, category: opts.category }));
     } else if (opts.json) {
       console.log(JSON.stringify(report, null, 2));

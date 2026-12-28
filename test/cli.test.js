@@ -173,3 +173,29 @@ test('CLI bisect 在子命令前传入选项（如 bisect --profile desktop star
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('CLI --share 与历史对比输出应正常工作，且 --no-history 不写入历史文件', () => {
+  const { root } = createCliFixture({ withSecurityCritical: true });
+  try {
+    const first = runCli(['--dsh-home', root, '--profile', 'desktop', '--no-history', '--share']);
+    assert.equal(first.status, 0, first.stderr);
+    assert.ok(first.stdout.includes('🩺 DSH 插件体检（desktop）'));
+    assert.ok(first.stdout.includes('https://github.com/lzk2040/dsh-checkup'));
+    assert.equal(
+      fs.existsSync(path.join(root, 'checkup-history', 'desktop.json')),
+      false,
+      '--no-history 不应创建历史基线文件'
+    );
+
+    // 正常执行两次以验证终端输出包含「较上次体检」对比行
+    const run1 = runCli(['--dsh-home', root, '--profile', 'desktop']);
+    assert.equal(run1.status, 0, run1.stderr);
+    assert.equal(run1.stdout.includes('较上次体检:'), false, '首次体检不应显示较上次对比');
+
+    const run2 = runCli(['--dsh-home', root, '--profile', 'desktop']);
+    assert.equal(run2.status, 0, run2.stderr);
+    assert.ok(run2.stdout.includes('较上次体检:'), '二次体检应展示较上次体检对比行');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
