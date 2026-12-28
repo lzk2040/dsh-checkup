@@ -124,7 +124,7 @@ test('runCheckup 应精准检测安全、冲突、体积与残骸四大类问题
   }
 });
 
-test('runCheckup 应动态同步 package.json 版本号 (0.4.0) 并检出 webServer.register 路由撞车', () => {
+test('runCheckup 应动态同步 package.json 版本号并检出 webServer.register 路由撞车', () => {
   const pkg = JSON.parse(
     fs.readFileSync(path.resolve(import.meta.dirname, '..', 'package.json'), 'utf8')
   );
@@ -185,8 +185,8 @@ test('runCheckup 应动态同步 package.json 版本号 (0.4.0) 并检出 webSer
     );
 
     const report = runCheckup({ dshHome: tmpRoot, profile: 'desktop' });
-    assert.equal(pkg.version, '0.4.0');
-    assert.equal(report.version, '0.4.0');
+    assert.match(pkg.version, /^\d+\.\d+\.\d+/);
+    assert.equal(report.version, pkg.version);
 
     const routeConflict = report.issues.find((i) => i.id === 'CONF-ROUTE-/api/shared-preview');
     assert.ok(routeConflict, '应检出两个插件通过 webServer.register 注册的重叠路由（含尾部斜杠归一化）');

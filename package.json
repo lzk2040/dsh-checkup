@@ -1,6 +1,6 @@
 {
   "name": "@qingfeng155/dsh-checkup",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "插件体检医生：安全审计、冲突检测、Token 税分析、快照修复与离线 bisect 排错（零依赖/零 Token 税）。Plugin doctor & offline CLI bisect for DeepSeek Harness.",
   "icon": "./docs/assets/icon-180.png",
   "type": "module",
@@ -52,7 +52,7 @@
       ]
     },
     "engines": {
-      "dsh": ">=0.2.1-rc.2 <0.3.0 || >=0.3.0-rc.1 <0.4.0-0"
+      "dsh": ">=0.2.3 <0.3.0 || >=0.3.0-rc.1 <0.4.0-0"
     }
   },
   "files": [
@@ -68,7 +68,7 @@
   ],
   "engines": {
     "node": ">=20.0.0",
-    "dsh": ">=0.2.1-rc.2 <0.3.0 || >=0.3.0-rc.1 <0.4.0-0"
+    "dsh": ">=0.2.3 <0.3.0 || >=0.3.0-rc.1 <0.4.0-0"
   },
   "scripts": {
     "checkup": "node ./src/cli/index.js",

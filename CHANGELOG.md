@@ -2,6 +2,11 @@
 
 All notable changes to `@qingfeng155/dsh-checkup` will be documented in this file.
 
+## [0.4.1] - 2026-12-28
+
+### Changed
+- **Minimum DSH Host Version (`>= 0.2.3`)**: Raised `engines.dsh` and `dsh.engines.dsh` to `>=0.2.3 <0.3.0 || >=0.3.0-rc.1 <0.4.0-0` so `/api/dsh-checkup/*` routes always run behind DSH's built-in host route admission layer (in addition to loopback, `Origin` / `dsh-app://`, `Sec-Fetch-Site`, and `X-DSH-Checkup-Intent: write` checks).
+
 ## [0.4.0] - 2026-12-24
 
 ### Added
