@@ -10,6 +10,8 @@ All notable changes to `@qingfeng155/dsh-checkup` will be documented in this fil
 - **Minimal Settings UI Footer**: Added a subtle single-line footer with current version, false-positive/feedback link, and GitHub repository link.
 
 ### Fixed
+- **DSH `0.4.x+` Compatibility (`engines.dsh`)**: Removed the `<0.4.0-0` ceiling in both `engines.dsh` and `dsh.engines.dsh` (now `>=0.2.3`) so `dsh-checkup` stays compatible with DSH `0.4.0-rc.1` and newer releases without triggering false incompatibility warnings in `dshmarket`.
+- **Official DSH Route Admission (`connection.admit`)**: Wired `ctx.inject(['connection', 'connection.authentication'], ...)` into `src/host/index.js` so `/api/dsh-checkup/*` runs through the host's official `connection.admit` / `connection.requestRejection` gate (fail-closed) in addition to loopback, `Origin` / `dsh-app://`, `Sec-Fetch-Site`, and `X-DSH-Checkup-Intent: write` checks.
 - **Dynamic Fallback Version in Markdown Reports**: Replaced the residual hardcoded `'0.4.0'` fallback in `src/core/markdown-report.js` with dynamic `package.json` version resolution.
 
 ## [0.4.1] - 2026-12-28

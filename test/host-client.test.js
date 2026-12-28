@@ -4,7 +4,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
-import { apply, handleCheckupRequest, isAuthorizedRequest, name, ROUTE_PREFIX } from '../src/host/index.js';
+import {
+  admissionFacts,
+  apply,
+  evaluateHostAdmission,
+  handleCheckupRequest,
+  isAuthorizedRequest,
+  name,
+  ROUTE_PREFIX,
+} from '../src/host/index.js';
 import { collectRuntimeProbe } from '../src/host/probe.js';
 import { runSecurityAudit } from '../src/core/rules/security.js';
 import { runHygieneAudit } from '../src/core/rules/hygiene.js';
@@ -46,13 +54,14 @@ test('Host apply() 应注册 /api/dsh-checkup 路由并拦截无写意图头的 
   const mockCtx = {
     tools: { register: () => { toolRegistered = true; } },
     inject(deps, cb) {
-      assert.deepEqual(deps, ['webServer']);
-      cb({
-        effect(fn) { fn(); },
-        webServer: {
-          register(spec) { registered = spec; },
-        },
-      });
+      if (deps.includes('webServer')) {
+        cb({
+          effect(fn) { fn(); },
+          webServer: {
+            register(spec) { registered = spec; },
+          },
+        });
+      }
     },
   };
 
@@ -76,6 +85,94 @@ test('Host apply() 应注册 /api/dsh-checkup 路由并拦截无写意图头的 
   const res403 = createMockRes();
   await handleCheckupRequest(mockCtx, { method: 'GET', url: `${ROUTE_PREFIX}/report`, socket: { remoteAddress: '127.0.0.1' }, headers: { origin: 'https://attacker.test' } }, res403);
   assert.equal(res403.statusCode, 403);
+});
+
+test('Host 应接入 DSH 官方 connection.admit / requestRejection 路由准入，且 package.json 兼容 DSH 0.4+', async () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
+  assert.equal(pkg.engines?.dsh, '>=0.2.3', '顶层 engines.dsh 不应锁死 <0.4.0-0 上限');
+  assert.equal(pkg.dsh?.engines?.dsh, '>=0.2.3', 'dsh.engines.dsh 不应锁死 <0.4.0-0 上限');
+
+  // 1. 验证 admissionFacts 正确拼装请求 URL 与字段
+  const facts = admissionFacts({
+    method: 'POST',
+    url: `${ROUTE_PREFIX}/fix`,
+    headers: { host: '127.0.0.1:4123' },
+    socket: { remoteAddress: '127.0.0.1', encrypted: false },
+  });
+  assert.equal(facts.method, 'POST');
+  assert.equal(facts.url, `http://127.0.0.1:4123${ROUTE_PREFIX}/fix`);
+
+  // 2. 验证 apply() 声明注入 ['connection', 'connection.authentication'] 并把路由请求先过 connection.admit
+  const injectedDeps = [];
+  let registered = null;
+  let admitResult = { rejection: 401 };
+  let admitCalledWith = null;
+
+  const connService = {
+    admit(f) {
+      admitCalledWith = f;
+      return admitResult;
+    },
+  };
+
+  const fullCtx = {
+    get(key) {
+      return key === 'connection' ? connService : undefined;
+    },
+    inject(deps, cb) {
+      injectedDeps.push(deps);
+      if (deps.includes('webServer')) {
+        cb({
+          effect(fn) { fn(); },
+          webServer: { register(spec) { registered = spec; } },
+        });
+      } else if (deps.includes('connection')) {
+        cb({
+          get(key) {
+            return key === 'connection' ? connService : undefined;
+          },
+        });
+      }
+    },
+  };
+
+  apply(fullCtx);
+  assert.ok(
+    injectedDeps.some((d) => d.includes('connection') && d.includes('connection.authentication')),
+    'apply() 应通过 ctx.inject(["connection", "connection.authentication"]) 接入官方路由准入'
+  );
+  assert.ok(registered?.handler);
+
+  // connection.admit 返回 { rejection: 401 } -> 应直接返回 401
+  const res401 = createMockRes();
+  await registered.handler(
+    { method: 'GET', url: `${ROUTE_PREFIX}/profiles`, socket: { remoteAddress: '127.0.0.1' }, headers: { host: '127.0.0.1:3000' } },
+    res401
+  );
+  assert.equal(res401.statusCode, 401);
+  assert.ok(admitCalledWith && admitCalledWith.url.includes('/api/dsh-checkup/profiles'));
+
+  // connection.admit 返回 undefined 或抛错 -> 必须 fail-closed 返回 403
+  assert.equal(
+    evaluateHostAdmission({ get: () => ({ admit: () => undefined }) }, { method: 'GET', url: '/', headers: {}, socket: {} }).status,
+    403
+  );
+  assert.equal(
+    evaluateHostAdmission({ get: () => ({ admit: () => { throw new Error('boom'); } }) }, { method: 'GET', url: '/', headers: {}, socket: {} }).status,
+    403
+  );
+
+  // connection.admit 返回 { peer } -> 准入通过
+  assert.equal(
+    evaluateHostAdmission({ get: () => ({ admit: () => ({ peer: { id: 'local' } }) }) }, { method: 'GET', url: '/', headers: {}, socket: {} }).ok,
+    true
+  );
+
+  // 兼容旧版 connection.requestRejection(req) 返回 403
+  assert.equal(
+    evaluateHostAdmission({ get: () => ({ requestRejection: () => 403 }) }, { method: 'GET', url: '/', headers: {}, socket: {} }).status,
+    403
+  );
 });
 
 test('Client 模块应符合 window.__ModuleLoader__.load 契约并注入 settings.section', () => {

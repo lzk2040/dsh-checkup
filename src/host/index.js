@@ -20,6 +20,76 @@ const LOOPBACK_ADDRS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const MAX_BODY_BYTES = 16 * 1024;
 
 /**
+ * 构造符合 DSH connection.admit() 契约的请求准入事实对象
+ */
+export function admissionFacts(req) {
+  const host = req?.headers?.host || 'localhost';
+  const scheme = req?.socket?.encrypted === true ? 'https' : 'http';
+  let url;
+  try {
+    url = new URL(req?.url || '/', `${scheme}://${host}`).href;
+  } catch {
+    url = `${scheme}://localhost/`;
+  }
+  return {
+    method: req?.method || 'GET',
+    headers: req?.headers || {},
+    socket: req?.socket,
+    url,
+  };
+}
+
+/**
+ * 接入 DSH 宿主官方路由准入（优先 connection.admit，兼容旧版 connection.requestRejection）
+ * 当宿主提供了 connection 服务时严格按 fail-closed 原则执行；未提供时回退到下方本地回环+Origin+CSRF 校验。
+ */
+export function evaluateHostAdmission(gateCtx, req) {
+  let connection;
+  try {
+    connection = typeof gateCtx?.get === 'function' ? gateCtx.get('connection') : gateCtx?.connection;
+  } catch {
+    return { ok: false, status: 403, reason: 'Forbidden: DSH route admission context unavailable' };
+  }
+
+  if (!connection) {
+    return { ok: true, skipped: true };
+  }
+
+  try {
+    if (typeof connection.admit === 'function') {
+      const answer = connection.admit(admissionFacts(req));
+      if (typeof answer?.rejection === 'number') {
+        return {
+          ok: false,
+          status: answer.rejection,
+          reason: `Forbidden: DSH route admission rejected (${answer.rejection})`,
+        };
+      }
+      if (answer === undefined) {
+        return { ok: false, status: 403, reason: 'Forbidden: DSH route admission denied' };
+      }
+      return { ok: true };
+    }
+
+    if (typeof connection.requestRejection === 'function') {
+      const rejection = connection.requestRejection(req);
+      if (typeof rejection === 'number') {
+        return {
+          ok: false,
+          status: rejection,
+          reason: `Forbidden: DSH route admission rejected (${rejection})`,
+        };
+      }
+      return { ok: true };
+    }
+  } catch {
+    return { ok: false, status: 403, reason: 'Forbidden: DSH route admission error' };
+  }
+
+  return { ok: true };
+}
+
+/**
  * 严格的同源与本机回环准入校验；写操作额外要求防 CSRF 自定义请求头
  */
 export function isAuthorizedRequest(req, { requireWriteIntent = false } = {}) {
@@ -100,12 +170,17 @@ function readJsonBody(req) {
 /**
  * 处理 /api/dsh-checkup/* 体检、快照与可逆修复请求
  */
-export async function handleCheckupRequest(ctx, req, res) {
+export async function handleCheckupRequest(ctx, req, res, options = {}) {
   const method = String(req?.method || 'GET').toUpperCase();
   const isWrite = method === 'POST';
 
   if (method !== 'GET' && method !== 'POST') {
     return sendJson(res, 405, { ok: false, error: 'Method Not Allowed' });
+  }
+
+  const hostAdmission = evaluateHostAdmission(options.gateCtx ?? ctx, req);
+  if (!hostAdmission.ok) {
+    return sendJson(res, hostAdmission.status, { ok: false, error: hostAdmission.reason });
   }
 
   const auth = isAuthorizedRequest(req, { requireWriteIntent: isWrite });
@@ -204,6 +279,18 @@ export async function handleCheckupRequest(ctx, req, res) {
  * Cordis 插件主入口（零 Agent 工具注册，纯诊断与可逆修复服务）
  */
 export function apply(ctx) {
+  let gateCtx;
+  try {
+    ctx.inject?.(['connection', 'connection.authentication'], (loginCtx) => {
+      gateCtx = loginCtx;
+      return () => {
+        if (gateCtx === loginCtx) gateCtx = undefined;
+      };
+    });
+  } catch (err) {
+    ctx.logger?.warn?.(`dsh-checkup: inject connection admission skipped: ${err?.message || err}`);
+  }
+
   try {
     ctx.inject?.(['webServer'], (child) => {
       try {
@@ -211,7 +298,7 @@ export function apply(ctx) {
           child.webServer.register({
             kind: 'prefix',
             path: ROUTE_PREFIX,
-            handler: (req, res) => handleCheckupRequest(ctx, req, res),
+            handler: (req, res) => handleCheckupRequest(ctx, req, res, { gateCtx }),
           });
 
         if (typeof child.effect === 'function') {
@@ -228,7 +315,7 @@ export function apply(ctx) {
   }
 
   try {
-    ctx.logger?.info?.('dsh-checkup: host plugin ready (0 agent tools, snapshot rollback enabled)');
+    ctx.logger?.info?.('dsh-checkup: host plugin ready (0 agent tools, DSH route admission + snapshot rollback enabled)');
   } catch {
     // 忽略日志异常
   }
