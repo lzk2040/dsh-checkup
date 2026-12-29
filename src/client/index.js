@@ -21,6 +21,24 @@ window.__ModuleLoader__.load({
       { key: 'hygiene', label: '兼容与环境残骸', weight: '20%', desc: '断链、易失路径、备份堆积' },
     ];
 
+    const SCAN_STAGES = [
+      { key: 'security', label: '安全与权限', detail: '扫描未鉴权路由、敏感路径与明文密钥' },
+      { key: 'conflict', label: '冲突与劫持', detail: '排查同名 Agent 工具、路由撞车与重复 Patch' },
+      { key: 'budget', label: '体积与 Token 税', detail: '统计第三方依赖磁盘体积与预估常驻上下文' },
+      { key: 'hygiene', label: '兼容与环境残骸', detail: '检测断链依赖、客户端导出清单与备份堆积' },
+    ];
+
+    const LOADING_KEYFRAMES = [
+      '@keyframes dshCheckupScanBar {',
+      '  0% { transform: translateX(-100%); }',
+      '  100% { transform: translateX(260%); }',
+      '}',
+      '@keyframes dshCheckupPulse {',
+      '  0%, 100% { opacity: 0.45; }',
+      '  50% { opacity: 0.9; }',
+      '}',
+    ].join('\n');
+
     const SEV_META = {
       critical: { label: '严重', bg: 'rgba(239,68,68,0.14)', fg: '#ef4444', border: 'rgba(239,68,68,0.35)' },
       warning: { label: '警告', bg: 'rgba(245,158,11,0.14)', fg: '#d97706', border: 'rgba(245,158,11,0.35)' },
@@ -89,6 +107,22 @@ window.__ModuleLoader__.load({
       const [notice, setNotice] = useState('');
       const [catFilter, setCatFilter] = useState('all');
       const [sevFilter, setSevFilter] = useState('all');
+      const [scanStage, setScanStage] = useState(0);
+
+      useEffect(() => {
+        if (!loading) {
+          setScanStage(0);
+          return undefined;
+        }
+        setScanStage(0);
+        if (typeof setInterval !== 'function') return undefined;
+        const timer = setInterval(() => {
+          setScanStage((prev) => (prev + 1) % SCAN_STAGES.length);
+        }, 240);
+        return () => {
+          if (typeof clearInterval === 'function') clearInterval(timer);
+        };
+      }, [loading]);
 
       const fetchSnapshots = useCallback(async (profileName) => {
         try {
@@ -296,12 +330,50 @@ window.__ModuleLoader__.load({
       });
 
       const activeProfileLabel = selectedProfile || report?.profile || 'desktop';
+      const activeStage = SCAN_STAGES[scanStage % SCAN_STAGES.length] || SCAN_STAGES[0];
       const topDisk = report?.summaries?.budget?.topDiskPlugins || [];
       const topLeader = topDisk[0] || null;
+
+      const skelBar = (width, height = 10, extraStyle = {}) =>
+        h('div', {
+          style: {
+            width,
+            height,
+            borderRadius: 6,
+            background: 'rgba(128,128,128,0.18)',
+            animation: 'dshCheckupPulse 1.35s ease-in-out infinite',
+            ...extraStyle,
+          },
+        });
+
+      const scanBeam = () =>
+        h(
+          'div',
+          {
+            style: {
+              position: 'relative',
+              height: 3,
+              borderRadius: 99,
+              overflow: 'hidden',
+              background: 'rgba(14,165,233,0.14)',
+              marginBottom: 12,
+            },
+          },
+          h('div', {
+            style: {
+              width: '38%',
+              height: '100%',
+              borderRadius: 99,
+              background: 'linear-gradient(90deg, #14b8a6, #0ea5e9, #2563eb)',
+              animation: 'dshCheckupScanBar 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite',
+            },
+          })
+        );
 
       return h(
         'div',
         { style: { padding: '16px 20px', maxWidth: 920, fontFamily: 'system-ui, -apple-system, sans-serif' } },
+        h('style', null, LOADING_KEYFRAMES),
         // 顶部精简操作栏（Profile + 3 个核心主动作）
         h(
           'div',
@@ -457,11 +529,179 @@ window.__ModuleLoader__.load({
                 )
           ),
 
+        // 首次进入体检中：四维诊断流水线 + 等高骨架屏（告别空白）
+        loading &&
+          !report &&
+          h(
+            'div',
+            { 'data-checkup-state': 'initial-loading' },
+            h(
+              'div',
+              { style: { ...cardStyle, marginBottom: 14 } },
+              scanBeam(),
+              h(
+                'div',
+                { style: { display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' } },
+                h(
+                  'div',
+                  {
+                    style: {
+                      width: 68,
+                      height: 68,
+                      minWidth: 68,
+                      flexShrink: 0,
+                      borderRadius: '50%',
+                      border: '4px solid rgba(14,165,233,0.32)',
+                      borderTopColor: '#0ea5e9',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      animation: 'dshCheckupPulse 1.35s ease-in-out infinite',
+                    },
+                  },
+                  h('span', { style: { fontSize: 18, fontWeight: 700, color: '#0ea5e9', lineHeight: 1 } }, '🩺'),
+                  h('span', { style: { fontSize: 10, opacity: 0.72, marginTop: 3 } }, '扫描中')
+                ),
+                h(
+                  'div',
+                  { style: { flex: 1, minWidth: 240 } },
+                  h(
+                    'div',
+                    { style: { fontSize: 15, fontWeight: 600, marginBottom: 6 } },
+                    `正在为 Profile "${activeProfileLabel}" 执行四维只读体检...`
+                  ),
+                  h(
+                    'div',
+                    { style: { fontSize: 12, opacity: 0.78, marginBottom: 10 } },
+                    `当前步骤：${activeStage.label} — ${activeStage.detail}`
+                  ),
+                  h(
+                    'div',
+                    { style: { display: 'flex', flexWrap: 'wrap', gap: 6 } },
+                    SCAN_STAGES.map((st, idx) => {
+                      const isDone = idx < scanStage;
+                      const isCurrent = idx === scanStage % SCAN_STAGES.length;
+                      return h(
+                        'span',
+                        {
+                          key: st.key,
+                          style: {
+                            padding: '2px 8px',
+                            borderRadius: 999,
+                            fontSize: 11,
+                            fontWeight: isCurrent ? 600 : 500,
+                            border: isCurrent
+                              ? '1px solid rgba(14,165,233,0.55)'
+                              : isDone
+                                ? '1px solid rgba(22,163,74,0.4)'
+                                : '1px solid var(--border-color, rgba(128,128,128,0.25))',
+                            background: isCurrent
+                              ? 'rgba(14,165,233,0.12)'
+                              : isDone
+                                ? 'rgba(22,163,74,0.08)'
+                                : 'transparent',
+                            color: isCurrent ? '#0284c7' : isDone ? '#16a34a' : 'inherit',
+                            opacity: isCurrent || isDone ? 1 : 0.6,
+                          },
+                        },
+                        `${isDone ? '✓ ' : isCurrent ? '● ' : '○ '}${st.label}`
+                      );
+                    })
+                  )
+                )
+              )
+            ),
+            // 四维得分等高骨架卡
+            h(
+              'div',
+              {
+                style: {
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+                  gap: 10,
+                  marginBottom: 14,
+                },
+              },
+              CAT_META.map((cat) =>
+                h(
+                  'div',
+                  { key: cat.key, style: cardStyle },
+                  h(
+                    'div',
+                    { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+                    h('span', { style: { fontSize: 13, fontWeight: 600, opacity: 0.78 } }, cat.label),
+                    skelBar(32, 18)
+                  ),
+                  skelBar('100%', 6, { margin: '10px 0 8px', borderRadius: 99 }),
+                  h('div', { style: { fontSize: 11, opacity: 0.55 } }, `${cat.desc}（权重 ${cat.weight}）`)
+                )
+              )
+            ),
+            // 诊断列表骨架占位（2 行）
+            h(
+              'div',
+              { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
+              [0, 1].map((idx) =>
+                h(
+                  'div',
+                  { key: idx, style: { ...cardStyle, borderLeft: '4px solid rgba(128,128,128,0.28)' } },
+                  h(
+                    'div',
+                    { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 } },
+                    skelBar(40, 18, { borderRadius: 5 }),
+                    skelBar(idx === 0 ? '48%' : '38%', 14)
+                  ),
+                  skelBar('88%', 11, { marginBottom: 8 }),
+                  skelBar('62%', 11)
+                )
+              )
+            )
+          ),
+
+        // 复检中提示条（保留已有旧报告不闪白）
+        loading &&
+          report &&
+          h(
+            'div',
+            {
+              'data-checkup-state': 'rescanning',
+              style: {
+                ...cardStyle,
+                padding: '10px 14px',
+                marginBottom: 12,
+                borderColor: 'rgba(14,165,233,0.4)',
+                background: 'rgba(14,165,233,0.06)',
+              },
+            },
+            scanBeam(),
+            h(
+              'div',
+              { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 12 } },
+              h(
+                'span',
+                { style: { fontWeight: 600, color: '#0284c7' } },
+                `🩺 正在复检 Profile "${activeProfileLabel}" 并与上次结果对比...`
+              ),
+              h('span', { style: { opacity: 0.78 } }, `${activeStage.label}：${activeStage.detail}`)
+            )
+          ),
+
+        // 空状态兜底（无报告、非加载、无报错）
+        !loading &&
+          !report &&
+          !error &&
+          h(
+            'div',
+            { style: { ...cardStyle, textAlign: 'center', padding: 28, fontSize: 13, opacity: 0.78 } },
+            '点击右上角「一键体检」，开始对本机 DSH 插件进行四维只读审计。'
+          ),
+
         // 主报告内容
         report &&
           h(
-            React.Fragment,
-            null,
+            'div',
+            { style: { opacity: loading ? 0.65 : 1, transition: 'opacity 180ms ease' } },
             h(
               'div',
               {

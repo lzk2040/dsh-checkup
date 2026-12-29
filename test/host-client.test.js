@@ -317,6 +317,7 @@ test('Client 复制脱敏报告在 Clipboard API 受限时应降级为 textarea 
     '', // notice
     'all', // catFilter
     'all', // sevFilter
+    0, // scanStage
   ];
   let hookIdx = 0;
 
@@ -366,6 +367,106 @@ test('Client 复制脱敏报告在 Clipboard API 受限时应降级为 textarea 
 
   assert.equal(execCopyCalledWith, '## Redacted Report\n', 'Clipboard API 失败时应降级为 execCommand 复制');
   assert.ok(noticeText.includes('已复制脱敏 Markdown'), `应显示成功提示，实际: ${noticeText}`);
+});
+
+test('Client 体检加载态在首次无报告时应渲染四维流水线骨架屏，复检时保留旧报告并显示流光提示条', () => {
+  const clientCode = fs.readFileSync(path.join(ROOT_DIR, 'src/client/index.js'), 'utf8');
+  let loadedModule = null;
+  const sandbox = {
+    window: {
+      __ModuleLoader__: {
+        load(def) { loadedModule = def; },
+      },
+    },
+    fetch: async () => ({ ok: true, json: async () => ({ ok: true }) }),
+    Blob: class {},
+    URL: { createObjectURL: () => '', revokeObjectURL: () => {} },
+    document: { createElement: () => ({ click() {} }) },
+  };
+  vm.runInNewContext(clientCode, sandbox);
+
+  const renderWithStates = (stateValues) => {
+    let hookIdx = 0;
+    const fakeReact = {
+      createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+      Fragment: Symbol('Fragment'),
+      useState: () => [stateValues[hookIdx++], () => {}],
+      useEffect: () => {},
+      useCallback: (fn) => fn,
+      useMemo: (fn) => fn(),
+    };
+    const exported = loadedModule.factory(() => fakeReact);
+    let Component = null;
+    exported.apply({
+      slots: {
+        inject(_name, fn) { fn(); },
+        register(_meta, comp) { Component = comp; },
+      },
+    });
+    return Component();
+  };
+
+  const collectText = (node, out = []) => {
+    if (typeof node === 'string' || typeof node === 'number') {
+      out.push(String(node));
+    } else if (Array.isArray(node)) {
+      for (const c of node) collectText(c, out);
+    } else if (node && typeof node === 'object') {
+      collectText(node.children, out);
+    }
+    return out;
+  };
+
+  const hasDataState = (node, expected) => {
+    if (!node || typeof node !== 'object') return false;
+    if (Array.isArray(node)) return node.some((c) => hasDataState(c, expected));
+    if (node.props?.['data-checkup-state'] === expected) return true;
+    return hasDataState(node.children, expected);
+  };
+
+  // 1. 首次加载态：loading=true, report=null -> 应展示四维流水线骨架屏而非空白
+  const initialTree = renderWithStates([
+    ['desktop'], 'desktop', null, [], false, false, true, '', '', '', 'all', 'all', 1,
+  ]);
+  const initialText = collectText(initialTree).join(' ');
+  assert.equal(hasDataState(initialTree, 'initial-loading'), true, '首次加载应渲染 initial-loading 骨架屏容器');
+  assert.ok(initialText.includes('四维只读体检'), '应展示四维体检进度说明');
+  assert.ok(initialText.includes('冲突与劫持'), '应展示当前扫描步骤与四维骨架卡片');
+
+  // 2. 复检态：loading=true, report!=null -> 应展示 rescanning 提示条且保留旧报告不闪白
+  const rescanTree = renderWithStates([
+    ['desktop'],
+    'desktop',
+    {
+      version: '0.4.2',
+      profile: 'desktop',
+      durationMs: 25,
+      stats: { thirdPartyPlugins: 3, enabledBundles: 4 },
+      scores: {
+        overall: 88,
+        grade: 'B',
+        counts: { critical: 0, warning: 1, info: 0 },
+        categoryScores: { security: 90, conflict: 100, budget: 80, hygiene: 85 },
+      },
+      summaries: { budget: { totalDiskBytes: 10240, totalEstimatedTokens: 440, topDiskPlugins: [] } },
+      issues: [],
+    },
+    [],
+    false,
+    false,
+    true,
+    '',
+    '',
+    '',
+    'all',
+    'all',
+    2,
+  ]);
+  const rescanText = collectText(rescanTree).join(' ');
+  assert.equal(hasDataState(rescanTree, 'rescanning'), true, '已有报告复检时应渲染 rescanning 提示条');
+  assert.equal(hasDataState(rescanTree, 'initial-loading'), false, '复检时不应销毁旧报告退回首次骨架屏');
+  assert.ok(rescanText.includes('正在复检 Profile "desktop"'), '应显示复检中提示');
+  assert.ok(rescanText.includes('88'), '复检期间应保留原有评分展示');
 });
 
 test('collectRuntimeProbe 应只读计算运行时工具预估常驻 Token，且 /api/dsh-checkup/markdown 应返回脱敏报告', async () => {
