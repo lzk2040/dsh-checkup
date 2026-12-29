@@ -124,6 +124,10 @@ node ./src/cli/index.js --profile desktop
 npm test
 ```
 
+## 社区与致谢
+
+- 感谢 [LINUX DO](https://linux.do) 社区的开源分享氛围与佬友交流支持。
+
 ## License
 
 MIT © [lzk2040](https://github.com/lzk2040)
