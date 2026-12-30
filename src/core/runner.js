@@ -11,6 +11,7 @@ import { runBudgetAudit } from './rules/budget.js';
 import { runHygieneAudit } from './rules/hygiene.js';
 import { computeScores } from './scorer.js';
 import { computeCheckupDiff, readLastCheckup, saveLastCheckup } from './history.js';
+import { readBisectHistory } from './bisect.js';
 
 const SEVERITY_ORDER = { critical: 0, warning: 1, info: 2 };
 
@@ -83,6 +84,9 @@ export function runCheckup(options = {}) {
 
   const previous = readLastCheckup(dshHome, profileName);
   report.diff = computeCheckupDiff(previous, report);
+
+  const bisectHistory = readBisectHistory(dshHome, profileName);
+  report.lastBisect = bisectHistory.find((item) => item?.culprit) || bisectHistory[0] || null;
 
   if (options.saveHistory !== false) {
     saveLastCheckup(dshHome, profileName, report);

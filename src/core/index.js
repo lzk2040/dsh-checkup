@@ -17,4 +17,6 @@ export {
   bisectStatus,
   bisectReset,
   getBisectStatePath,
+  getBisectHistoryPath,
+  readBisectHistory,
 } from './bisect.js';

@@ -146,6 +146,18 @@ test('CLI bisect start/status/good/reset 端到端流程应正常收敛并恢复
     assert.equal(reset.status, 0, reset.stderr);
     const resetData = JSON.parse(reset.stdout);
     assert.equal(resetData.disabledCulprit, 'dsh-alpha');
+    assert.equal(resetData.culprit, 'dsh-alpha');
+
+    // reset 后通过 bisect status（文本输出）与 bisect history（JSON 输出）仍能查到上次锁定的元凶
+    const postStatus = runCli(['bisect', 'status', '--dsh-home', root, '--profile', 'desktop']);
+    assert.equal(postStatus.status, 0, postStatus.stderr);
+    assert.ok(postStatus.stdout.includes('dsh-alpha'), 'reset 后 bisect status 应提示最近锁定的元凶');
+
+    const historyRes = runCli(['bisect', 'history', '--dsh-home', root, '--profile', 'desktop', '--json']);
+    assert.equal(historyRes.status, 0, historyRes.stderr);
+    const historyData = JSON.parse(historyRes.stdout);
+    assert.equal(historyData.history.length, 1);
+    assert.equal(historyData.history[0].culprit, 'dsh-alpha');
 
     const pkg = JSON.parse(fs.readFileSync(path.join(profileDir, 'package.json'), 'utf8'));
     assert.deepEqual(pkg.dsh.profile.bundles, ['@deepseek-ai/dsh-core', 'dsh-beta']);

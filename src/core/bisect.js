@@ -11,12 +11,47 @@ import { applyFix } from './fixer.js';
 import { createSnapshot, getSnapshotsDir, rollbackSnapshot } from './snapshot.js';
 
 const SELF_PLUGIN_NAME = '@qingfeng155/dsh-checkup';
+const MAX_BISECT_HISTORY = 10;
 
 /**
  * 获取目标 profile 的 bisect 状态文件路径
  */
 export function getBisectStatePath(dshHome, profileName) {
   return path.join(getSnapshotsDir(dshHome, profileName), 'bisect-state.json');
+}
+
+/**
+ * 获取目标 profile 的 bisect 历史归档文件路径
+ */
+export function getBisectHistoryPath(dshHome, profileName) {
+  return path.join(getSnapshotsDir(dshHome, profileName), 'bisect-history.json');
+}
+
+/**
+ * 只读读取已归档的 bisect 历史记录（按时间倒序，异常或不存在时返回空数组）
+ */
+export function readBisectHistory(dshHome, profileName) {
+  try {
+    const historyPath = getBisectHistoryPath(dshHome, profileName);
+    if (!fs.existsSync(historyPath)) return [];
+    const { data, error } = readJsonSafe(historyPath);
+    if (error || !Array.isArray(data)) return [];
+    return data;
+  } catch {
+    return [];
+  }
+}
+
+function appendBisectHistory(dshHome, profileName, entry) {
+  try {
+    const historyPath = getBisectHistoryPath(dshHome, profileName);
+    const prev = readBisectHistory(dshHome, profileName);
+    const next = [entry, ...prev].slice(0, MAX_BISECT_HISTORY);
+    fs.mkdirSync(path.dirname(historyPath), { recursive: true });
+    fs.writeFileSync(historyPath, JSON.stringify(next, null, 2) + '\n', 'utf8');
+  } catch {
+    // 历史归档写入失败绝不阻塞回滚主流程
+  }
 }
 
 function dedupePreserveOrder(items) {
@@ -276,21 +311,23 @@ export function bisectMark({ dshHome: customHome, profile, verdict } = {}) {
 }
 
 /**
- * 查看当前 profile 的 bisect 状态
+ * 查看当前 profile 的 bisect 状态与最近历史记录
  */
 export function bisectStatus({ dshHome: customHome, profile } = {}) {
   const { dshHome, profileName } = resolveProfileOrThrow(customHome, profile);
   const statePath = getBisectStatePath(dshHome, profileName);
   const state = readBisectState(statePath);
+  const history = readBisectHistory(dshHome, profileName);
   return {
     active: Boolean(state),
     profile: profileName,
     state,
+    history,
   };
 }
 
 /**
- * 结束 bisect 会话：一键回滚基线快照，可选仅禁用已锁定的元凶插件
+ * 结束 bisect 会话：一键回滚基线快照，自动归档排查结果，可选仅禁用已锁定的元凶插件
  */
 export function bisectReset({ dshHome: customHome, profile, disableCulprit = false } = {}) {
   const { dshHome, profileName } = resolveProfileOrThrow(customHome, profile);
@@ -321,11 +358,25 @@ export function bisectReset({ dshHome: customHome, profile, disableCulprit = fal
     disableSnapshotId = fixRes.snapshotId || null;
   }
 
+  const archivedRecord = {
+    profile: profileName,
+    status: state.status,
+    culprit: state.culprit || null,
+    step: state.step || 1,
+    startedAt: state.startedAt || null,
+    finishedAt: new Date().toISOString(),
+    baselineSnapshotId: state.baselineSnapshotId,
+    disabledCulprit,
+    disableSnapshotId,
+  };
+  appendBisectHistory(dshHome, profileName, archivedRecord);
+
   fs.rmSync(statePath, { force: true });
 
   return {
     profile: profileName,
     previousStatus: state.status,
+    culprit: state.culprit || null,
     restoredSnapshotId: state.baselineSnapshotId,
     disabledCulprit,
     disableSnapshotId,

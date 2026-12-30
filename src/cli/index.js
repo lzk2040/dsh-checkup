@@ -106,7 +106,7 @@ function printHelp() {
 
 用法:
   dsh-checkup [选项]
-  dsh-checkup bisect <start|good|bad|status|reset> [选项]
+  dsh-checkup bisect <start|good|bad|status|history|reset> [选项]
 
 体检选项:
   -p, --profile <name>     指定体检的 profile（默认自动识别 desktop/web）
@@ -122,8 +122,9 @@ function printHelp() {
   bisect start             创建基线快照并开始折半停用第三方插件
   bisect good              标记当前配置正常（问题消失），继续收敛
   bisect bad               标记当前配置异常（问题仍在），继续收敛
-  bisect status            查看当前二分排错进度与历史记录
-  bisect reset             回滚基线快照并结束会话（配合 --disable-culprit 仅禁用元凶）
+  bisect status            查看当前二分排错进度与上次归档记录
+  bisect history           查看最近归档的二分排错历史记录
+  bisect reset             回滚基线快照、归档结果并结束会话（配合 --disable-culprit 仅禁用元凶）
   --exclude <a,b>          bisect start 时强制保留不参与禁用的插件（逗号分隔）
   --disable-culprit        配合 bisect reset 恢复其余插件并安全禁用已锁定的元凶
 
@@ -320,9 +321,43 @@ function main() {
         if (opts.json) {
           console.log(JSON.stringify(res, null, 2));
         } else if (!res.active) {
-          console.log(`\nProfile "${res.profile}" 当前没有进行中的 bisect 会话。\n`);
+          console.log(`\nProfile "${res.profile}" 当前没有进行中的 bisect 会话。`);
+          const lastFound = (res.history || []).find((h) => h?.culprit);
+          const lastEntry = lastFound || (res.history || [])[0];
+          if (lastEntry) {
+            if (lastEntry.culprit) {
+              const modeTag = lastEntry.disabledCulprit ? '已安全禁用' : '已回滚恢复全部插件';
+              console.log(
+                `  ${ANSI.cyan}最近锁定元凶:${ANSI.reset} ${ANSI.bold}${lastEntry.culprit}${ANSI.reset}（耗时 ${lastEntry.step} 步 · ${modeTag} · ${lastEntry.finishedAt}）`
+              );
+            } else {
+              console.log(
+                `  ${ANSI.gray}最近排错记录: 状态 ${lastEntry.status}（第 ${lastEntry.step} 步结束 · ${lastEntry.finishedAt}）${ANSI.reset}`
+              );
+            }
+          }
+          console.log('');
         } else {
           renderBisectState(res.state);
+        }
+        return;
+      }
+      if (action === 'history' || action === 'log') {
+        const res = bisectStatus({ dshHome, profile: opts.profile });
+        const list = res.history || [];
+        if (opts.json) {
+          console.log(JSON.stringify({ profile: res.profile, history: list }, null, 2));
+        } else if (list.length === 0) {
+          console.log(`\nProfile "${res.profile}" 暂无已归档的 bisect 历史记录。\n`);
+        } else {
+          console.log(`\n🔎 Profile "${res.profile}" 二分排错历史记录 (${list.length} 条):`);
+          for (const item of list) {
+            const label = item.culprit
+              ? `${ANSI.green}锁定元凶 ${item.culprit}${ANSI.reset}${item.disabledCulprit ? ' [已禁用]' : ' [仅恢复基线]'}`
+              : `${ANSI.gray}状态 ${item.status}${ANSI.reset}`;
+            console.log(`  - ${item.finishedAt}  |  ${item.step} 步  |  ${label}`);
+          }
+          console.log('');
         }
         return;
       }
@@ -342,12 +377,16 @@ function main() {
             console.log(
               `  ${ANSI.cyan}已安全禁用元凶插件:${ANSI.reset} ${res.disabledCulprit}（新快照 ${res.disableSnapshotId} 可随时撤销）`
             );
+          } else if (res.culprit) {
+            console.log(
+              `  ${ANSI.cyan}已归档元凶记录:${ANSI.reset} ${res.culprit}（随时可通过 dsh-checkup bisect history 查看）`
+            );
           }
           console.log('');
         }
         return;
       }
-      throw new Error(`不支持的 bisect 子命令 "${action}"，可选：start | good | bad | status | reset`);
+      throw new Error(`不支持的 bisect 子命令 "${action}"，可选：start | good | bad | status | history | reset`);
     }
 
     if (opts.listSnapshots) {

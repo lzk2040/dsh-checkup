@@ -8,8 +8,11 @@ import {
   bisectReset,
   bisectStart,
   bisectStatus,
+  getBisectHistoryPath,
   getBisectStatePath,
   listSnapshots,
+  readBisectHistory,
+  runCheckup,
 } from '../src/core/index.js';
 
 function createBisectFixture(bundles) {
@@ -211,5 +214,39 @@ test('bisect 应妥善处理 0/1 个候选插件、重复项、--exclude 与防�
     ]);
   } finally {
     fs.rmSync(oneFixture.root, { recursive: true, force: true });
+  }
+});
+
+test('bisectReset 应自动归档锁定出的元凶记录，且可在 bisectStatus 与 runCheckup 中随时回看', () => {
+  const baseBundles = ['@deepseek-ai/dsh-core', '@qingfeng155/dsh-checkup', 'dsh-good', 'dsh-culprit'];
+  const { root } = createBisectFixture(baseBundles);
+  try {
+    const endState = driveBisectToEnd(root, (active) => active.includes('dsh-culprit'));
+    assert.equal(endState.status, 'found');
+    assert.equal(endState.culprit, 'dsh-culprit');
+
+    // 不带 --disable-culprit 执行 reset：状态文件应被清理，但历史归档中保留元凶包名
+    const resetRes = bisectReset({ dshHome: root, profile: 'desktop', disableCulprit: false });
+    assert.equal(resetRes.culprit, 'dsh-culprit');
+    assert.equal(resetRes.disabledCulprit, null);
+    assert.equal(fs.existsSync(getBisectStatePath(root, 'desktop')), false);
+    assert.equal(fs.existsSync(getBisectHistoryPath(root, 'desktop')), true);
+
+    const history = readBisectHistory(root, 'desktop');
+    assert.equal(history.length, 1);
+    assert.equal(history[0].culprit, 'dsh-culprit');
+    assert.equal(history[0].status, 'found');
+
+    const statusAfterReset = bisectStatus({ dshHome: root, profile: 'desktop' });
+    assert.equal(statusAfterReset.active, false);
+    assert.equal(statusAfterReset.history.length, 1);
+    assert.equal(statusAfterReset.history[0].culprit, 'dsh-culprit');
+
+    // runCheckup 报告也应只读附带最近锁定的元凶记录供设置页展示
+    const report = runCheckup({ dshHome: root, profile: 'desktop' });
+    assert.ok(report.lastBisect);
+    assert.equal(report.lastBisect.culprit, 'dsh-culprit');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });

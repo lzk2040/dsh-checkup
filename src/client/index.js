@@ -1145,21 +1145,31 @@ window.__ModuleLoader__.load({
               },
               h(
                 'div',
-                { style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 } },
-                h('strong', { style: { color: '#2563eb' } }, '🚑 白屏/运行时故障急救：'),
-                h('span', { style: { opacity: 0.78 } }, '静态体检未发现异常？在终端用离线二分排错 3~4 步锁定元凶：'),
+                { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
                 h(
-                  'code',
-                  {
-                    style: {
-                      padding: '2px 6px',
-                      borderRadius: 4,
-                      background: 'rgba(128,128,128,0.12)',
-                      fontFamily: 'monospace',
+                  'div',
+                  { style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 } },
+                  h('strong', { style: { color: '#2563eb' } }, '🚑 白屏/运行时故障急救：'),
+                  h('span', { style: { opacity: 0.78 } }, '静态体检未发现异常？在终端用离线二分排错 3~4 步锁定元凶：'),
+                  h(
+                    'code',
+                    {
+                      style: {
+                        padding: '2px 6px',
+                        borderRadius: 4,
+                        background: 'rgba(128,128,128,0.12)',
+                        fontFamily: 'monospace',
+                      },
                     },
-                  },
-                  `npx @qingfeng155/dsh-checkup bisect start --profile ${activeProfileLabel}`
-                )
+                    `npx @qingfeng155/dsh-checkup bisect start --profile ${activeProfileLabel}`
+                  )
+                ),
+                report.lastBisect?.culprit &&
+                  h(
+                    'div',
+                    { style: { fontSize: 11, opacity: 0.76 } },
+                    `📌 上次二分锁定元凶：${report.lastBisect.culprit}（${report.lastBisect.step || 1} 步收敛 · ${report.lastBisect.disabledCulprit ? '已禁用' : '已恢复基线'}${report.lastBisect.finishedAt ? ` · ${String(report.lastBisect.finishedAt).slice(0, 10)}` : ''}）`
+                  )
               ),
               h(
                 'button',
