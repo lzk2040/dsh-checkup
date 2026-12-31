@@ -250,3 +250,82 @@ test('bisectReset 应自动归档锁定出的元凶记录，且可在 bisectStat
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('bisectStart 应只读检出 cordis.patch.yml 中未在 bundles 声明的第三方挂载项，且忽略嵌套配置/官方包/已禁用项', () => {
+  const baseBundles = ['@deepseek-ai/dsh-core', '@qingfeng155/dsh-checkup', 'dsh-in-bundle', 'dsh-other'];
+  const { root, profileDir } = createBisectFixture(baseBundles);
+  const patchContent = [
+    '- id: official-ui',
+    '  name: "@deepseek-ai/dsh-client-ui-chat"',
+    '  config:',
+    '    models:',
+    '      - id: deepseek-v4',
+    '        name: DeepSeek-V4',
+    '- id: bundled-plugin',
+    '  name: dsh-in-bundle',
+    '  config:',
+    '    enabled: true',
+    '- id: patch-only-active',
+    '  name: dsh-patch-only-plugin',
+    '  config:',
+    '    enabled: true',
+    '- id: patch-disabled',
+    '  name: dsh-disabled-patch-plugin',
+    '  config:',
+    '    enabled: true',
+    '- id: patch-disabled',
+    '  disabled: true',
+    '  name: dsh-disabled-patch-plugin',
+    '- id: config-only-no-name',
+    '  config:',
+    '    foo: bar',
+  ].join('\n') + '\n';
+
+  const patchPath = path.join(profileDir, 'cordis.patch.yml');
+  fs.writeFileSync(patchPath, patchContent, 'utf8');
+
+  try {
+    const started = bisectStart({ dshHome: root, profile: 'desktop' });
+    assert.equal(started.status, 'in_progress');
+    assert.ok(Array.isArray(started.untrackedPatchEntries), '应返回 untrackedPatchEntries 数组');
+    assert.equal(started.untrackedPatchEntries.length, 1, '应仅检出 1 个活跃且不在 bundles 内的第三方挂载项');
+    assert.deepEqual(started.untrackedPatchEntries[0], {
+      id: 'patch-only-active',
+      name: 'dsh-patch-only-plugin',
+      lineNo: 11,
+    });
+
+    // 验证全程不修改 cordis.patch.yml
+    assert.equal(fs.readFileSync(patchPath, 'utf8'), patchContent, 'bisectStart 不应改写 cordis.patch.yml');
+
+    // 走到 inconclusive 时仍保留 untrackedPatchEntries
+    const s1 = bisectMark({ dshHome: root, profile: 'desktop', verdict: 'bad' });
+    const s2 = bisectMark({ dshHome: root, profile: 'desktop', verdict: 'bad' });
+    assert.equal(s1.status, 'in_progress');
+    assert.equal(s2.status, 'inconclusive');
+    assert.equal(s2.untrackedPatchEntries.length, 1);
+    assert.equal(s2.untrackedPatchEntries[0].name, 'dsh-patch-only-plugin');
+
+    bisectReset({ dshHome: root, profile: 'desktop' });
+    assert.equal(fs.readFileSync(patchPath, 'utf8'), patchContent, 'bisectReset 后 cordis.patch.yml 仍保持原样');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('bundles 无第三方候选插件但 cordis.patch.yml 存在第三方挂载项时，bisectStart 报错应明确提示行号与包名', () => {
+  const { root, profileDir } = createBisectFixture(['@deepseek-ai/dsh-core', '@qingfeng155/dsh-checkup']);
+  fs.writeFileSync(
+    path.join(profileDir, 'cordis.patch.yml'),
+    ['- id: manual-mount', '  name: dsh-manual-patch', '  config: {}'].join('\n') + '\n',
+    'utf8'
+  );
+  try {
+    assert.throws(
+      () => bisectStart({ dshHome: root, profile: 'desktop' }),
+      /cordis\.patch\.yml.*dsh-manual-patch.*L1/
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -107,6 +107,43 @@ function resolveProfileOrThrow(customHome, requestedProfile) {
   return { dshHome, profileName };
 }
 
+function collectUntrackedPatchEntries(ctx, baselineOrder) {
+  if (!ctx?.patch?.exists || !Array.isArray(ctx.patch.entries)) return [];
+  const baselineSet = new Set(baselineOrder);
+
+  // 按文档顺序合并同 id 条目（Cordis patch 后项覆盖前项），仅看顶层/insert 直接挂载项（indent <= 2）
+  const mergedById = new Map();
+  for (const entry of ctx.patch.entries) {
+    if (entry.indent > 2) continue;
+    const prev = mergedById.get(entry.id);
+    if (!prev) {
+      mergedById.set(entry.id, {
+        id: entry.id,
+        name: entry.name || null,
+        lineNo: entry.lineNo,
+        disabled: entry.disabled === true,
+      });
+    } else {
+      if (entry.name) prev.name = entry.name;
+      if (entry.disabled !== null && entry.disabled !== undefined) {
+        prev.disabled = entry.disabled === true;
+      }
+    }
+  }
+
+  const seenNames = new Set();
+  const untracked = [];
+  for (const item of mergedById.values()) {
+    if (!item.name || item.disabled) continue;
+    if (isOfficialPackage(item.name) || item.name === SELF_PLUGIN_NAME) continue;
+    if (baselineSet.has(item.name)) continue;
+    if (seenNames.has(item.name)) continue;
+    seenNames.add(item.name);
+    untracked.push({ id: item.id, name: item.name, lineNo: item.lineNo });
+  }
+  return untracked;
+}
+
 /**
  * 启动一次基于快照的二分排错会话（自动保留官方包与 dsh-checkup 自身）
  */
@@ -127,6 +164,7 @@ export function bisectStart({ dshHome: customHome, profile, exclude = [] } = {})
 
   const baselineOrder = dedupePreserveOrder(ctx.pkg.dsh.profile.bundles);
   const excludeSet = new Set(dedupePreserveOrder(exclude));
+  const untrackedPatchEntries = collectUntrackedPatchEntries(ctx, baselineOrder);
 
   const fixedBundles = [];
   const candidates = [];
@@ -139,6 +177,12 @@ export function bisectStart({ dshHome: customHome, profile, exclude = [] } = {})
   }
 
   if (candidates.length === 0) {
+    if (untrackedPatchEntries.length > 0) {
+      const patchSummary = untrackedPatchEntries.map((e) => `${e.name} (L${e.lineNo})`).join(', ');
+      throw new Error(
+        `Profile "${profileName}" 的 package.json bundles 中没有可二分排查的第三方已启用插件；但在 cordis.patch.yml 中检测到 ${untrackedPatchEntries.length} 个未纳管的第三方挂载项：${patchSummary}，请对照行号手动排查。`
+      );
+    }
     throw new Error(`Profile "${profileName}" 没有可二分排查的第三方已启用插件。`);
   }
 
@@ -171,6 +215,7 @@ export function bisectStart({ dshHome: customHome, profile, exclude = [] } = {})
     disabledHalf,
     enabledHalf,
     activeBundles,
+    untrackedPatchEntries,
     confirmedCleanWithoutSuspects: false,
     step: 1,
     estimatedRemainingSteps: estimateRemainingSteps(candidates.length, false),

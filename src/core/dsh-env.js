@@ -125,17 +125,25 @@ export function parseCordisPatch(patchPath) {
       const indent = idMatch[1].length;
       const id = idMatch[2];
       let pkgName = null;
-      // 向下窥探若干行找对应的 name:
-      for (let j = i + 1; j < Math.min(i + 8, lines.length); j++) {
+      let disabled = null;
+      // 向下扫描同级直接子属性（indent + 2），忽略嵌套 config 内部的同名字段
+      for (let j = i + 1; j < lines.length; j++) {
         const sub = lines[j];
-        if (/^\s*-\s+/.test(sub)) break;
-        const nameMatch = sub.match(/^\s+name\s*:\s*['"]?([^'"#\s]+)['"]?/);
-        if (nameMatch) {
-          pkgName = nameMatch[1];
-          break;
+        if (!sub.trim() || /^\s*#/.test(sub)) continue;
+        const subIndentMatch = sub.match(/^(\s*)/);
+        const subIndent = subIndentMatch ? subIndentMatch[1].length : 0;
+        if (subIndent <= indent) break;
+        if (subIndent !== indent + 2) continue;
+        if (pkgName === null) {
+          const nameMatch = sub.match(/^\s+name\s*:\s*['"]?([^'"#\s]+)['"]?/);
+          if (nameMatch) pkgName = nameMatch[1];
+        }
+        const disabledMatch = sub.match(/^\s+disabled\s*:\s*(true|false)\b/i);
+        if (disabledMatch) {
+          disabled = disabledMatch[1].toLowerCase() === 'true';
         }
       }
-      entries.push({ id, name: pkgName, lineNo, indent });
+      entries.push({ id, name: pkgName, lineNo, indent, disabled });
     }
   }
 

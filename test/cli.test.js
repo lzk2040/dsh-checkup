@@ -211,3 +211,28 @@ test('CLI --share 与历史对比输出应正常工作，且 --no-history 不写
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('CLI bisect start 与 inconclusive 输出应显式提醒 cordis.patch.yml 中未纳管的第三方挂载项', () => {
+  const { root, profileDir } = createCliFixture({ withSecurityCritical: false });
+  fs.writeFileSync(
+    path.join(profileDir, 'cordis.patch.yml'),
+    ['- id: extra-patch', '  name: dsh-extra-patch', '  config: {}'].join('\n') + '\n',
+    'utf8'
+  );
+  try {
+    const start = runCli(['bisect', 'start', '--dsh-home', root, '--profile', 'desktop']);
+    assert.equal(start.status, 0, start.stderr);
+    assert.ok(start.stdout.includes('cordis.patch.yml'), 'bisect start 文本输出应提及 cordis.patch.yml');
+    assert.ok(start.stdout.includes('dsh-extra-patch'), 'bisect start 应列出未纳管的插件名');
+    assert.ok(start.stdout.includes('L1'), 'bisect start 应列出对应行号');
+
+    const b1 = runCli(['bisect', 'bad', '--dsh-home', root, '--profile', 'desktop']);
+    assert.equal(b1.status, 0, b1.stderr);
+    const b2 = runCli(['bisect', 'bad', '--dsh-home', root, '--profile', 'desktop']);
+    assert.equal(b2.status, 0, b2.stderr);
+    assert.ok(b2.stdout.includes('重点排查'), 'inconclusive 时应重点提示排查 cordis.patch.yml 挂载项');
+    assert.ok(b2.stdout.includes('dsh-extra-patch'), 'inconclusive 时应列出具体插件名');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -138,7 +138,13 @@ function printHelp() {
 `);
 }
 
+function formatUntrackedPatches(list) {
+  return (list || []).map((e) => `${e.name} (id: ${e.id}, L${e.lineNo})`).join(', ');
+}
+
 function renderBisectState(state) {
+  const untracked = state.untrackedPatchEntries || [];
+
   if (state.status === 'found') {
     console.log(
       `\n${ANSI.green}${ANSI.bold}🎯 已精准锁定元凶插件：${state.culprit}${ANSI.reset}（共耗时 ${state.step} 步）`
@@ -156,7 +162,14 @@ function renderBisectState(state) {
     console.log(
       `\n${ANSI.yellow}${ANSI.bold}⚠️ 已禁用全部候选第三方插件，问题依然复现${ANSI.reset}`
     );
-    console.log(`  故障大概率来自 DSH 核心、被排除的官方包或配置文件本身。`);
+    if (untracked.length > 0) {
+      console.log(
+        `  ${ANSI.yellow}重点排查 (cordis.patch.yml):${ANSI.reset} 检测到 ${untracked.length} 个未纳入 bundles 二分的第三方挂载项：${formatUntrackedPatches(untracked)}`
+      );
+      console.log(`  为防改坏 YAML 语法，bisect 不会自动改写 cordis.patch.yml，请对照行号手动核查或先备份后测试。`);
+    } else {
+      console.log(`  故障大概率来自 DSH 核心、被排除的官方包或配置文件本身。`);
+    }
     console.log(
       `  ${ANSI.cyan}一键恢复基线快照:${ANSI.reset} dsh-checkup bisect reset --profile ${state.profile}\n`
     );
@@ -171,6 +184,11 @@ function renderBisectState(state) {
   console.log(
     `  ${ANSI.green}本轮保持启用 (${state.enabledHalf.length}):${ANSI.reset} ${state.enabledHalf.join(', ') || '(仅基线与已排除项)'}`
   );
+  if (untracked.length > 0) {
+    console.log(
+      `  ${ANSI.yellow}注意 (cordis.patch.yml):${ANSI.reset} 另有 ${untracked.length} 个未在 bundles 声明的第三方挂载项（不参与自动折半）：${formatUntrackedPatches(untracked)}`
+    );
+  }
   console.log(
     `\n  👉 请重启 DSH 验证：正常执行 ${ANSI.green}dsh-checkup bisect good --profile ${state.profile}${ANSI.reset}，仍异常执行 ${ANSI.red}dsh-checkup bisect bad --profile ${state.profile}${ANSI.reset}\n`
   );

@@ -7,6 +7,7 @@ All notable changes to `@qingfeng155/dsh-checkup` will be documented in this fil
 ### Added
 - **Diagnostic Pipeline Skeleton & Smooth Rescan UX (`src/client/index.js`)**: Replaced the empty initial loading screen with a 4-stage diagnostic pipeline indicator (`security` → `conflict` → `budget` → `hygiene`) and height-matched skeleton cards; rescanning or switching profiles now preserves the existing report without flashing blank while displaying a streaming scan beam.
 - **Bisect Culprit History Retention (`src/core/bisect.js`)**: `bisect reset` now automatically archives the resolved session summary (culprit package, step count, status, and timestamp) into `bisect-history.json` (retaining the latest 10 entries, fail-safe on read-only disks) before clearing `bisect-state.json`. Added `dsh-checkup bisect history` (alias `log`), automatic last-culprit reminder in `bisect status`, and an inline memo in the Settings UI rescue card.
+- **Read-Only `cordis.patch.yml` Blind-Spot Warning in Bisect (`src/core/bisect.js`, `src/core/dsh-env.js`)**: `bisect start` now scans top-level `cordis.patch.yml` entries (ignoring nested config items, official `@deepseek-ai/*` packages, already-bundled plugins, and effectively `disabled: true` entries) and surfaces active untracked third-party mounts with line numbers during `bisect start` and `inconclusive` outcomes—without mutating YAML syntax.
 - **Documentation**: Added community acknowledgments section in `README.md` and `README.en.md`.
 
 ## [0.4.2] - 2026-12-28
